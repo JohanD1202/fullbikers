@@ -29,6 +29,7 @@ from flask import current_app
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
 
+from config import diagnostico_db
 from exceptions import BaseDeDatosNoDisponibleError
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,8 @@ def init_app(app):
     # wait=False: la API arranca aunque PostgreSQL no esté disponible.
     pool.open(wait=False)
     app.extensions[_EXTENSION] = pool
+    # Para el diagnóstico temporal: pid del proceso que abrió el pool (y sus hilos).
+    diagnostico_db.registrar_pool(pool)
     atexit.register(pool.close)
     logger.info(
         "Pool de PostgreSQL creado (min=%s, max=%s).",

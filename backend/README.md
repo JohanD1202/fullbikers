@@ -159,6 +159,7 @@ Se definen en `backend/.env` (excluido de Git) a partir de [`.env.example`](.env
 | `DB_CONNECT_TIMEOUT` | No (10) | Segundos para conectar u obtener conexión del pool |
 | `PORT` | No (5000) | Puerto de `python app.py` y de Gunicorn en Render |
 | `LOG_LEVEL` | No (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `DB_DIAGNOSTICS_ENABLED` | No (`false`) | **Temporal.** Con `true`, cada proceso registra una vez líneas `[DB_DIAGNOSTICS]` (conexión directa de solo lectura, resumen de `DATABASE_URL` sin secretos y estado del pool). Ver `config/diagnostico_db.py`. Volver a `false` al terminar. |
 | `RESEND_API_KEY` | No | Clave de API de Resend (`re_...`) para enviar informes PDF. **Secreto**: solo en `.env` / panel de Render |
 | `MAIL_FROM` | No | Remitente en un dominio verificado en Resend, p. ej. `FullBikers <informes@notificaciones.su-dominio.com>`. Sin `RESEND_API_KEY` o `MAIL_FROM`, `POST /api/reportes/enviar` responde `503 correo_no_configurado` |
 | `MAIL_TIMEOUT` | No (`15`) | Segundos máximos de espera de la API de Resend (1–60) |

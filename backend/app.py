@@ -12,7 +12,7 @@ from flask import Flask
 from flask_cors import CORS
 
 import comandos
-from config import database
+from config import database, diagnostico_db
 from config.logs import configurar_logging
 from config.settings import obtener_configuracion
 from controllers.admin_catalogo_controller import admin_catalogo_bp
@@ -66,6 +66,8 @@ def create_app(nombre_entorno=None):
     auth.init_app(app)
     auth_service.init_app(app)
     database.init_app(app)
+    # Temporal y desactivado por defecto (DB_DIAGNOSTICS_ENABLED): ver config/diagnostico_db.py.
+    diagnostico_db.init_app(app)
 
     # Públicos: diagnóstico, registro e inicio de sesión. El resto de rutas
     # se protege con los decoradores de middleware/auth.py.
