@@ -6,6 +6,8 @@ Flask-JWT-Extended==4.7.4
 psycopg[binary]==3.3.9
 psycopg-pool==3.3.3
 python-dotenv==1.2.4
+# Informes PDF (Python puro; usa Pillow, fonttools y defusedxml).
+fpdf2==2.9.0
 # Servidor WSGI de producción (Render, Linux). No funciona en Windows,
 # por eso se omite en ese sistema; en local se usa "flask run".
 gunicorn==27.0.1; sys_platform != "win32"

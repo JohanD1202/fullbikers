@@ -1,4 +1,4 @@
-"""Registro y consulta de pedidos del usuario autenticado (RF-16 a RF-19).
+"""Registro y consulta de pedidos del usuario autenticado (RF-16 a RF-21).
 
 Registrar un pedido es UNA transacción (database.transaccion()) que comparte
 la misma conexión entre CarritoDAO, DireccionDAO, InventarioDAO y PedidoDAO.
@@ -30,7 +30,7 @@ from dao.inventario_dao import InventarioDAO
 from dao.pedido_dao import PedidoDAO
 from exceptions import ConflictoError, RecursoNoEncontradoError
 from models.dinero import a_decimal
-from services import validacion
+from services import paginacion, validacion
 
 logger = logging.getLogger(__name__)
 
@@ -131,3 +131,15 @@ def obtener_pedido(id_usuario, id_pedido):
     if pedido is None:
         raise RecursoNoEncontradoError("El pedido solicitado no existe.", codigo="pedido_no_encontrado")
     return pedido
+
+
+def listar_pedidos(id_usuario, estado, pagina, por_pagina):
+    """RF-20 / RF-21: historial de pedidos propios con su estado actual."""
+    with database.obtener_conexion() as conn:
+        total = PedidoDAO.contar_de_usuario(conn, id_usuario, estado)
+        pedidos = []
+        if total > paginacion.desplazamiento(pagina, por_pagina):
+            pedidos = PedidoDAO.listar_de_usuario(conn, id_usuario, estado, por_pagina,
+                                                  paginacion.desplazamiento(pagina, por_pagina))
+    return {"pedidos": pedidos, "total_resultados": total, **paginacion.metadatos(total, pagina, por_pagina)}
+

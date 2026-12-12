@@ -68,7 +68,7 @@ Los documentos académicos (documento del proyecto, enunciado y plantilla) se ma
 | Componente | Estado |
 |---|---|
 | Base de datos | Esquema aplicado en Neon (`production`) y verificado manualmente por el equipo con `verification.sql` |
-| Backend | Infraestructura (factory, configuración, pool Psycopg 3, errores), autenticación JWT con roles (registro de clientes, login, logout, usuario actual), catálogo protegido y comando para el administrador inicial. Probado con pruebas unitarias y de integración sobre PostgreSQL 18 local. Pendiente: perfil, direcciones, carrito, pedidos, inventario y administración |
+| Backend | Infraestructura (factory, configuración, pool Psycopg 3, errores), autenticación JWT con roles (registro de clientes, login, logout, usuario actual), catálogo protegido y comando para el administrador inicial. Perfil, direcciones, carrito, pedidos (registro, historial, cancelación operativa por empleados), administración de catálogo y usuarios, inventario con bitácora, gestión de pedidos por empleados, reportes, informes PDF y envío por correo con Resend (RF-01 a RF-35). 736 pruebas (unitarias + integración sobre PostgreSQL 18 local) en verde; consultas verificadas en Neon. Ver `backend/API.md` |
 | Frontend | Sin inicializar; puede implementar login, registro, rutas protegidas, menú por rol y catálogo con los contratos de [`backend/API.md`](backend/API.md) |
 
 Instalación, variables de entorno, ejecución y pruebas del backend: [`backend/README.md`](backend/README.md).

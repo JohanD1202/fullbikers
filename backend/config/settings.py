@@ -71,6 +71,12 @@ class BaseConfig:
         self.DB_POOL_MAX_SIZE = _entero("DB_POOL_MAX_SIZE", 5, 1, 20)
         self.DB_CONNECT_TIMEOUT = _entero("DB_CONNECT_TIMEOUT", 10, 1, 60)
         self.LOG_LEVEL = (_texto("LOG_LEVEL", "INFO")).upper()
+        # Correo para el envío de informes PDF mediante la API HTTP de Resend
+        # (opcional: sin RESEND_API_KEY y MAIL_FROM el envío responde 503
+        # correo_no_configurado; el resto de la API funciona igual).
+        self.RESEND_API_KEY = _texto("RESEND_API_KEY")
+        self.MAIL_FROM = _texto("MAIL_FROM")
+        self.MAIL_TIMEOUT = _entero("MAIL_TIMEOUT", 15, 1, 60)
         if self.DB_POOL_MIN_SIZE > self.DB_POOL_MAX_SIZE:
             raise ConfiguracionInvalidaError("DB_POOL_MIN_SIZE no puede ser mayor que DB_POOL_MAX_SIZE.")
 
@@ -101,6 +107,9 @@ class TestingConfig(BaseConfig):
         self.JWT_SECRET_KEY = "jwt-solo-para-pruebas-automatizadas-0001"
         self.CORS_ORIGINS = ["http://localhost:5173"]
         self.LOG_LEVEL = "WARNING"
+        # Las pruebas nunca envían correos reales.
+        self.RESEND_API_KEY = None
+        self.MAIL_FROM = None
 
 
 class ProductionConfig(BaseConfig):

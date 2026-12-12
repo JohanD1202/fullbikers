@@ -71,3 +71,33 @@ def conn(url_bd):
 def correo_unico():
     """Correos distintos en cada ejecución: el rol de la API no puede borrar filas."""
     return lambda prefijo="usuario": f"{prefijo}.{uuid.uuid4().hex[:10]}@prueba.test"
+
+
+@pytest.fixture
+def sesion_con_rol(cliente_http, conn, correo_unico):
+    """Crea un usuario con el rol indicado e inicia sesión.
+
+    Se registra como cliente (único alta pública) y el rol se cambia en la
+    base, como haría el administrador. Devuelve (cabeceras, id_usuario).
+    """
+    def crear(rol):
+        correo = correo_unico(rol)
+        contrasena = "Integracion2026"
+        registro = cliente_http.post("/api/auth/register", json={
+            "nombre": rol.capitalize(), "apellido": "Prueba", "correo": correo, "contrasena": contrasena})
+        id_usuario = registro.get_json()["usuario"]["id_usuario"]
+        if rol != "cliente":
+            conn.execute("UPDATE usuario SET rol = %s WHERE id_usuario = %s", (rol, id_usuario))
+        token = cliente_http.post("/api/auth/login", json={"correo": correo, "contrasena": contrasena}).get_json()
+        return {"Authorization": f"Bearer {token['access_token']}"}, id_usuario
+    return crear
+
+
+@pytest.fixture
+def admin(sesion_con_rol):
+    return sesion_con_rol("administrador")
+
+
+@pytest.fixture
+def empleado(sesion_con_rol):
+    return sesion_con_rol("empleado")

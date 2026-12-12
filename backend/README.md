@@ -9,7 +9,7 @@ Contratos de la API para el frontend: [`API.md`](API.md).
 | Componente | Estado |
 |---|---|
 | Application Factory, configuración por entorno, errores JSON, logging, CORS | Implementado y probado |
-| Pool de conexiones Psycopg 3 y transacciones compartidas entre DAO | Implementado; probado contra PostgreSQL 18 local. **Sin verificar contra Neon** |
+| Pool de conexiones Psycopg 3 y transacciones compartidas entre DAO | Implementado; probado contra PostgreSQL 18 local. Conexión y consultas verificadas contra Neon (PostgreSQL 18.7, solo lectura, 2026-12-12) |
 | `GET /api/health`, `GET /api/health/db` | Implementados (públicos) |
 | Autenticación: registro de clientes, login, logout, usuario actual (RF-06 a RF-09) | Implementado y probado (unitarias + integración) |
 | Autorización por rol (`cliente`, `empleado`, `administrador`) y apoyo para propiedad de recursos | Implementado y probado |
@@ -17,7 +17,14 @@ Contratos de la API para el frontend: [`API.md`](API.md).
 | Comandos `crear-admin` y `crear-usuarios-prueba` | Implementados y probados |
 | Perfil (`PATCH /api/perfil`), direcciones (`/api/direcciones`) y carrito (`/api/carrito`) (RF-10 a RF-15) | Implementado y probado (unitarias + integración) |
 | Pedidos: registro (`POST /api/pedidos`) con descuento de inventario y movimientos, y detalle (`GET /api/pedidos/{id}`) (RF-16 a RF-19) | Implementado y probado, incluida concurrencia real (unitarias + integración) |
-| Historial de pedidos, gestión por empleados, inventario manual, administración | Pendientes (contrato en `API.md` §10) |
+| Historial y estado de pedidos propios (`GET /api/pedidos`) (RF-20, RF-21) | Implementado y probado |
+| Administración de categorías, productos, variantes, imágenes y precios (`/api/admin/...`) (RF-22 a RF-28) | Implementado y probado |
+| Inventario: entradas, salidas y ajustes con bitácora, existencias, stock bajo y kárdex (`/api/inventario`) (RF-29 a RF-31, RF-34) | Implementado y probado, incluida concurrencia real |
+| Gestión de pedidos por empleados: bandeja, detalle, transiciones de estado y cancelación operativa con devolución de stock (`/api/gestion/pedidos`) (RF-32, RF-33) | Implementado y probado, incluida concurrencia real (cancelaciones dobles; confirmación y cancelación simultáneas) |
+| Reportes y estadísticas para gráficos, resumen por rango de fechas (RF-35), informes PDF y envío por correo (`/api/reportes`) | Implementado y probado (correo por la API HTTP de Resend, simulada en pruebas) |
+| Administración de usuarios: alta de empleados, cambio de rol, activación/desactivación (`/api/admin/usuarios`) | Implementado y probado |
+
+Trazabilidad RF-01 a RF-35 y requisitos académicos: [`API.md`](API.md) §2 y §16.
 
 ## 2. Arquitectura
 
@@ -75,17 +82,26 @@ backend/
 │   ├── perfil_controller.py    # PATCH /api/perfil
 │   ├── direccion_controller.py # /api/direcciones
 │   ├── carrito_controller.py   # /api/carrito, /api/carrito/items
-│   ├── pedido_controller.py    # POST /api/pedidos, GET /api/pedidos/{id}
+│   ├── pedido_controller.py    # /api/pedidos (registrar, historial, detalle)
 │   ├── catalogo_controller.py  # /api/principal, /api/productos (protegidos)
-│   └── parametros.py           # Validación de parámetros de consulta
+│   ├── admin_catalogo_controller.py  # /api/admin/categorias, /productos, /variantes
+│   ├── admin_usuario_controller.py   # /api/admin/usuarios
+│   ├── inventario_controller.py      # /api/inventario (existencias, stock bajo, movimientos)
+│   ├── gestion_pedidos_controller.py # /api/gestion/pedidos (empleado y administrador)
+│   ├── reporte_controller.py         # /api/reportes (estadísticas, PDF, correo)
+│   └── parametros.py           # Validación de parámetros de consulta (paginación, fechas, filtros)
 ├── services/
 │   ├── auth_service.py         # Registro de clientes e inicio de sesión
 │   ├── usuario_service.py      # Validación y creación de usuarios; usuario activo
 │   ├── limitador_intentos.py   # Intentos fallidos de login (en memoria)
 │   ├── perfil_service.py, direccion_service.py, carrito_service.py, pedido_service.py
-│   ├── validacion.py           # Validación común de cuerpos JSON
+│   ├── admin_catalogo_service.py, admin_usuario_service.py
+│   ├── inventario_service.py, gestion_pedidos_service.py
+│   ├── reporte_service.py, pdf_service.py (fpdf2), correo_service.py (API de Resend)
+│   ├── validacion.py, paginacion.py  # Validación común de cuerpos JSON y paginación
 │   └── catalogo_service.py
-├── dao/{producto_dao.py, usuario_dao.py, direccion_dao.py, carrito_dao.py, pedido_dao.py, inventario_dao.py}
+├── dao/{producto_dao.py, usuario_dao.py, direccion_dao.py, carrito_dao.py, pedido_dao.py, inventario_dao.py,
+│        categoria_dao.py, producto_admin_dao.py, reporte_dao.py}
 ├── models/{producto.py, usuario.py, direccion.py, carrito.py, pedido.py, dinero.py}
 ├── middleware/
 │   ├── error_handlers.py
@@ -143,6 +159,9 @@ Se definen en `backend/.env` (excluido de Git) a partir de [`.env.example`](.env
 | `DB_CONNECT_TIMEOUT` | No (10) | Segundos para conectar u obtener conexión del pool |
 | `PORT` | No (5000) | Puerto de `python app.py` y de Gunicorn en Render |
 | `LOG_LEVEL` | No (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `RESEND_API_KEY` | No | Clave de API de Resend (`re_...`) para enviar informes PDF. **Secreto**: solo en `.env` / panel de Render |
+| `MAIL_FROM` | No | Remitente en un dominio verificado en Resend, p. ej. `FullBikers <informes@notificaciones.su-dominio.com>`. Sin `RESEND_API_KEY` o `MAIL_FROM`, `POST /api/reportes/enviar` responde `503 correo_no_configurado` |
+| `MAIL_TIMEOUT` | No (`15`) | Segundos máximos de espera de la API de Resend (1–60) |
 | `TEST_DATABASE_URL` | Solo pruebas de integración | PostgreSQL **local** temporal (§7.2). No va en `.env` |
 
 Ejemplo de `backend/.env` para desarrollo (los valores entre `<>` se reemplazan):
@@ -160,6 +179,28 @@ Generar cada secreto: `python -c "import secrets; print(secrets.token_urlsafe(48
 `ProductionConfig` se niega a arrancar si faltan secretos, si son cortos o parecen de ejemplo, si `DATABASE_URL` no exige SSL o si CORS admite `*`. Los mensajes nombran la variable, nunca su valor.
 
 Sin `DATABASE_URL`, la API arranca en desarrollo: `/api/health` responde 200 y los endpoints que usan la base responden 503.
+
+### 5.1 Correo con Resend (envío de informes PDF)
+
+El backend envía los informes con la **API HTTP de Resend** (`POST https://api.resend.com/emails` por HTTPS), no por SMTP: el plan gratuito de Render bloquea los puertos SMTP (25, 465, 587) pero no HTTPS. No se añadió ninguna dependencia (se usa `urllib` de la biblioteca estándar).
+
+1. **Cuenta:** crear una cuenta en https://resend.com (plan gratuito: 100 correos/día, 3000/mes, 10 solicitudes/s).
+2. **Dominio remitente** (necesario para enviar a cualquier destinatario):
+   - En *Domains → Add Domain*, registrar un **subdominio** propio dedicado al envío, por ejemplo `notificaciones.su-dominio.com` (no hace falta comprarlo en Resend; sí ser dueño del dominio).
+   - Resend genera los registros DNS (pestaña *Records*): **SPF** (TXT y MX en el subdominio de retorno, por defecto `send.<dominio>`) y **DKIM** (TXT). Copiarlos **exactamente** en el proveedor DNS del dominio. En Cloudflare, los CNAME deben quedar **sin proxy** (nube gris).
+   - Pulsar *Verify*. Suele tardar minutos; puede tomar hasta 72 h. Recomendado después: un registro **DMARC** (`_dmarc`, `v=DMARC1; p=none;`).
+   - `MAIL_FROM` debe usar ese dominio verificado: `FullBikers <informes@notificaciones.su-dominio.com>`.
+3. **Sin dominio (solo para pruebas):** `MAIL_FROM=onboarding@resend.dev`. Resend **solo entrega al correo del dueño de la cuenta de Resend**; a cualquier otro destinatario responde 403 y la API devuelve `502 correo_no_enviado` con `detalles.motivo = "configuracion_remitente"`.
+4. **Clave de API:** *API Keys → Create API Key* con permiso **Sending access** (y, si se desea, restringida al dominio). Se muestra una sola vez.
+5. **Variables:** en local, en `backend/.env`; en Render, en *Environment* del servicio (nunca en Git):
+   ```dotenv
+   RESEND_API_KEY=<clave re_...>
+   MAIL_FROM=FullBikers <informes@notificaciones.su-dominio.com>
+   MAIL_TIMEOUT=15
+   ```
+6. **Comprobar:** como administrador, `POST /api/reportes/enviar` con `{"tipo": "ventas"}` (se envía al correo del administrador). Respuestas: `200` enviado, `503 correo_no_configurado` (faltan variables), `502 correo_no_enviado` con `detalles.motivo`: `configuracion_remitente` (clave inválida o dominio no verificado), `limite_de_envios` (cuota o 10/s superados), `solicitud_rechazada`, `servicio_no_disponible` (error o tiempo de espera de Resend).
+
+Cada envío lleva una cabecera `Idempotency-Key` única (Resend no duplica el correo si la misma solicitud se reintenta). Los logs registran solo el código HTTP, el nombre del error de Resend y el id del correo; nunca la clave, el destinatario, el contenido ni los adjuntos.
 
 ## 6. Ejecución local
 
@@ -262,7 +303,11 @@ Remove-Item Env:TEST_DATABASE_URL, Env:PGPASSWORD
 Remove-Item -Recurse -Force $tmp
 ```
 
-Las pruebas de integración verifican: permisos efectivos de `fullbikers_app` (sin `DELETE`, `TRUNCATE` ni DDL; privilegios heredados de `PUBLIC`), columnas de identidad, restricciones e integridad referencial, precisión de precios, consultas reales del catálogo (búsqueda, filtros, paginación, stock, exclusión de inactivos) y los flujos completos de registro, login, autorización, logout y comandos de consola.
+Las pruebas de integración verifican: permisos efectivos de `fullbikers_app` (sin `DELETE`, `TRUNCATE` ni DDL; privilegios heredados de `PUBLIC`), columnas de identidad, restricciones e integridad referencial, precisión de precios, consultas reales del catálogo (búsqueda, filtros, paginación, stock, exclusión de inactivos) y los flujos completos de registro, login, autorización, logout y comandos de consola. Desde la entrega final también: administración de catálogo (atomicidad al crear productos con variantes, unicidad, borrado lógico), movimientos de inventario (stock nunca negativo, reversión ante fallos, dos salidas simultáneas sobre la misma variante), historial de pedidos, transiciones de estado (válidas e inválidas, cancelaciones simultáneas que devuelven el stock una sola vez, confirmación y cancelación simultáneas), reportes con y sin resultados, PDF generados con datos reales y envío por correo con la API de Resend simulada (nunca se envían correos reales en las pruebas).
+
+**Resultado de la última ejecución (2026-12-12, Windows, Python 3.14.3, PostgreSQL 18 local):** `736 passed` (535 unitarias + 201 de integración). Unitarias solas: `535 passed`.
+
+**Consejo:** use siempre una base recién creada para las pruebas de integración (paso 5 y repetir 1-3). Las pruebas desactivan al terminar los productos y categorías que crean, pero no pueden borrar filas.
 
 Antes de abrir un Pull Request: pruebas unitarias en verde, la API arranca con `flask --app app run`, y el diff no incluye `.env`, `.venv` ni credenciales.
 

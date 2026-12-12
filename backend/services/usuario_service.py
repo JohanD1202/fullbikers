@@ -48,6 +48,16 @@ def _validar_correo(datos, errores):
     return correo
 
 
+def validar_correo(valor, campo, errores):
+    """Valida un correo suelto (p. ej. el destinatario de un informe). Devuelve el correo normalizado."""
+    problemas = {}
+    correo = _validar_correo({"correo": valor}, problemas)
+    if problemas:
+        errores[campo] = problemas["correo"]
+        return None
+    return correo
+
+
 def _validar_telefono(datos, errores):
     """Teléfono opcional: None, ausente o vacío = sin teléfono."""
     telefono = datos.get("telefono")

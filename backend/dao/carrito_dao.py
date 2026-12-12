@@ -94,7 +94,7 @@ class CarritoDAO:
         """
         with conn.cursor() as cur:
             cur.execute(
-                f"""
+                """
                 SELECT ca.id_carrito, ca.estado, ca.activo
                 FROM detalle_carrito dc
                 JOIN carrito ca ON ca.id_carrito = dc.id_carrito
@@ -159,3 +159,10 @@ class CarritoDAO:
         with conn.cursor() as cur:
             cur.execute("UPDATE detalle_carrito SET activo = FALSE WHERE id_detalle_carrito = %s AND activo;",
                         (id_detalle_carrito,))
+
+    @staticmethod
+    def abandonar_abiertos(conn, id_usuario):
+        """Marca como 'abandonado' el carrito abierto del usuario (al desactivarlo)."""
+        with conn.cursor() as cur:
+            cur.execute("UPDATE carrito SET estado = 'abandonado' "
+                        "WHERE id_usuario = %s AND estado = 'abierto' AND activo;", (id_usuario,))
