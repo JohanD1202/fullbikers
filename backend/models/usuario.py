@@ -49,6 +49,14 @@ class Usuario:
             "rol": self.rol,
         }
 
+    def to_dict_admin(self):
+        """Vista del administrador: agrega estado y fecha de registro (nunca el hash)."""
+        return {
+            **self.to_dict(),
+            "activo": self.activo,
+            "fecha_registro": self.fecha_registro.isoformat() if self.fecha_registro else None,
+        }
+
     def __repr__(self):
         # Evita que el hash termine en logs o trazas.
         return f"Usuario(id_usuario={self.id_usuario!r}, rol={self.rol!r}, activo={self.activo!r})"

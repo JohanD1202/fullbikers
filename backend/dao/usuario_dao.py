@@ -4,6 +4,7 @@
 # primer argumento, solo SQL parametrizado, sin commit ni rollback.
 # El correo se recibe ya normalizado (minúsculas, sin espacios extremos):
 # así lo exige el CHECK ck_usuario_correo_normalizado.
+from dao.producto_dao import escapar_patron_like
 from models.usuario import Usuario
 
 _COLUMNAS = "id_usuario, nombre, apellido, correo, contrasena_hash, telefono, rol, activo, fecha_registro"
@@ -64,3 +65,49 @@ class UsuarioDAO:
             )
             fila = cur.fetchone()
         return Usuario.desde_fila(fila)
+
+    # ------------------------------------------------------------------
+    # Administración de usuarios (solo administrador)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _filtros(rol, activo, busqueda):
+        condiciones, params = ["TRUE"], []
+        if rol:
+            condiciones.append("rol = %s")
+            params.append(rol)
+        if activo is not None:
+            condiciones.append("activo = %s")
+            params.append(activo)
+        if busqueda:
+            termino = f"%{escapar_patron_like(busqueda)}%"
+            condiciones.append("(correo ILIKE %s ESCAPE '\\' OR (nombre || ' ' || apellido) ILIKE %s ESCAPE '\\')")
+            params.extend([termino, termino])
+        return " AND ".join(condiciones), params
+
+    @staticmethod
+    def contar(conn, rol=None, activo=None, busqueda=None):
+        condiciones, params = UsuarioDAO._filtros(rol, activo, busqueda)
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT count(*) AS total FROM usuario WHERE {condiciones};", params)
+            return cur.fetchone()["total"]
+
+    @staticmethod
+    def listar(conn, rol=None, activo=None, busqueda=None, limite=50, desplazamiento=0):
+        condiciones, params = UsuarioDAO._filtros(rol, activo, busqueda)
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT {_COLUMNAS} FROM usuario WHERE {condiciones} "
+                        "ORDER BY id_usuario DESC LIMIT %s OFFSET %s;", [*params, limite, desplazamiento])
+            return [Usuario.desde_fila(f) for f in cur.fetchall()]
+
+    @staticmethod
+    def actualizar_rol_y_estado(conn, id_usuario, cambios):
+        """Cambia rol y/o activo. Lista blanca: solo esas dos columnas."""
+        columnas = [c for c in ("rol", "activo") if c in cambios]
+        if not columnas:
+            return UsuarioDAO.obtener_por_id(conn, id_usuario)
+        asignaciones = ", ".join(f"{c} = %s" for c in columnas)
+        with conn.cursor() as cur:
+            cur.execute(f"UPDATE usuario SET {asignaciones} WHERE id_usuario = %s RETURNING {_COLUMNAS};",
+                        (*[cambios[c] for c in columnas], id_usuario))
+            fila = cur.fetchone()
+        return Usuario.desde_fila(fila) if fila else None

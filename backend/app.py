@@ -15,13 +15,18 @@ import comandos
 from config import database
 from config.logs import configurar_logging
 from config.settings import obtener_configuracion
+from controllers.admin_catalogo_controller import admin_catalogo_bp
+from controllers.admin_usuario_controller import admin_usuario_bp
 from controllers.auth_controller import auth_bp
 from controllers.carrito_controller import carrito_bp
 from controllers.catalogo_controller import catalogo_bp
 from controllers.direccion_controller import direccion_bp
+from controllers.gestion_pedidos_controller import gestion_pedidos_bp
 from controllers.health_controller import health_bp
+from controllers.inventario_controller import inventario_bp
 from controllers.pedido_controller import pedido_bp
 from controllers.perfil_controller import perfil_bp
+from controllers.reporte_controller import reporte_bp
 from middleware import auth
 from middleware.error_handlers import registrar_manejadores
 from services import auth_service
@@ -53,6 +58,8 @@ def create_app(nombre_entorno=None):
         resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}},
         allow_headers=["Content-Type", "Authorization"],
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        # Permite al frontend leer el nombre del PDF descargado.
+        expose_headers=["Content-Disposition"],
     )
 
     registrar_manejadores(app)
@@ -69,6 +76,11 @@ def create_app(nombre_entorno=None):
     app.register_blueprint(direccion_bp)
     app.register_blueprint(carrito_bp)
     app.register_blueprint(pedido_bp)
+    app.register_blueprint(gestion_pedidos_bp)
+    app.register_blueprint(inventario_bp)
+    app.register_blueprint(admin_catalogo_bp)
+    app.register_blueprint(admin_usuario_bp)
+    app.register_blueprint(reporte_bp)
     comandos.registrar_comandos(app)
 
     logger.info("API FullBikers iniciada (entorno: %s).", app.config["APP_ENV"])

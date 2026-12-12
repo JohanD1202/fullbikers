@@ -309,7 +309,7 @@ pendiente ──► confirmado ──► en_preparacion ──► enviado ──
 | confirmado | en_preparacion | empleado, administrador | Ninguno |
 | en_preparacion | enviado | empleado, administrador | Ninguno |
 | enviado | entregado | empleado, administrador | Ninguno |
-| pendiente | cancelado | cliente dueño, empleado, administrador | Devuelve stock (entradas con `id_pedido`) |
+| pendiente | cancelado | empleado, administrador | Devuelve stock (entradas con `id_pedido`) |
 | confirmado, en_preparacion | cancelado | empleado, administrador | Devuelve stock |
 | enviado, entregado, cancelado | cualquiera | — | **No permitido** (estados finales o ya despachados) |
 
@@ -604,6 +604,9 @@ SELECT estado, COUNT(*) FROM pedido WHERE activo GROUP BY estado;
 
 ## 16. Futuras migraciones
 
+**Entrega final (2026-12-12):** los módulos de administración, inventario, gestión de pedidos y reportes **no requirieron ninguna migración**: usan las tablas, columnas, restricciones e índices de `schema.sql` 1.0.0 y los privilegios actuales de `fullbikers_app` (sin `DELETE`). Se verificó contra Neon en modo solo lectura.
+
+
 - No modificar `schema.sql` una vez ejecutado en producción. Cada cambio posterior va en un archivo nuevo y numerado, por ejemplo `database/migrations/V002__descripcion.sql`, también dentro de `BEGIN … COMMIT`.
 - Probar cada migración primero en una **rama de Neon** creada desde `production` (las ramas son copias aisladas y baratas), nunca directamente en `production`.
 - Agregar columnas `NOT NULL` en dos pasos (agregar con `DEFAULT` o como nula → poblar → `SET NOT NULL`).
@@ -618,10 +621,10 @@ SELECT estado, COUNT(*) FROM pedido WHERE activo GROUP BY estado;
 - **Historial de estados:** solo se guarda el último cambio. Si se requiere trazabilidad completa (quién confirmó, quién envió), habrá que crear `historial_estado_pedido` (tabla 11, requiere aprobación).
 - **Datos del producto en el pedido:** se conserva el precio; nombre y referencia se leen del producto actual. Si un producto se renombra, los pedidos antiguos mostrarán el nombre nuevo.
 - **Total del pedido:** hoy igual al subtotal. Envío, impuestos o descuentos requerirían nuevas columnas.
-- **Imágenes:** un solo campo `imagen` por producto (RF-26). Galería de imágenes = tabla adicional (requiere aprobación).
+- **Imágenes:** alcance aprobado (2026-12-12): **una sola imagen por producto** (`producto.imagen`, RF-26). No se implementan galerías ni tablas adicionales.
 - **Búsqueda "contiene"** sin índice (ver §12).
 - **Validación de formatos:** correo, teléfono y código postal se validan de forma básica; la validación completa corresponde a Flask.
-- **Cliente que cancela:** se propone que solo cancele en estado `pendiente`; ajustable en el backend sin cambiar el esquema.
+- **Cancelación:** alcance aprobado (2026-12-12): solo operativa, por empleado o administrador. El cliente no cancela pedidos (no está en las HU ni en los RF).
 - **Compatibilidad con el SQL Editor de Neon:** el script usa `BEGIN/COMMIT` y un bloque `DO`; se probó con `psql`, no en el editor web.
 
 ## 18. Pruebas realizadas

@@ -4,8 +4,9 @@ Contratos para el desarrollo del frontend (React).
 
 | Estado | Significado |
 |---|---|
-| **Implementado** | Existe en el código, cubierto por pruebas unitarias y por pruebas de integración contra PostgreSQL 18 local real. Pendiente de verificar contra la rama `development` de Neon. |
-| **Planificado** | Contrato preliminar. Aún no existe. Puede ajustarse al implementarlo; los cambios se anotarán aquí. |
+| **Implementado** | Existe en el código, cubierto por pruebas unitarias y por pruebas de integración contra PostgreSQL 18 local real. Las consultas se verificaron además contra Neon (PostgreSQL 18.7) en modo solo lectura el 2026-12-12. |
+
+Todos los endpoints de este documento están **implementados** (entrega final, RF-01 a RF-35).
 
 > **Autenticación obligatoria.** Todo el sistema exige iniciar sesión. No existe catálogo público ni rol visitante. Los únicos endpoints públicos son `POST /api/auth/register`, `POST /api/auth/login` y los de diagnóstico (`/api/health*`).
 
@@ -17,9 +18,9 @@ Contratos para el desarrollo del frontend (React).
 | Formato | JSON UTF-8 en solicitudes y respuestas (`Content-Type: application/json`). |
 | Autenticación | Cabecera `Authorization: Bearer <access_token>` en **toda** ruta no pública. |
 | Dinero | Cadena decimal con dos decimales: `"450000.00"` (COP). Nunca número de punto flotante. Para mostrarlo: `new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(precio))`. |
-| Fechas | ISO 8601 con zona horaria (planificado para pedidos). Mostrar en `America/Bogota`. |
+| Fechas | Respuestas: ISO 8601 con zona horaria (UTC). Mostrar en `America/Bogota`. Filtros `desde`/`hasta`: `AAAA-MM-DD`, ambos **inclusive**, interpretados en hora de Colombia. |
 | Identificadores | Enteros positivos. |
-| Paginación | Parámetros `pagina` (≥ 1, predeterminado 1) y `por_pagina` (1–50, predeterminado 12). La respuesta incluye `pagina`, `por_pagina` y `total_paginas`. |
+| Paginación | Parámetros `pagina` (1–10000, predeterminado 1) y `por_pagina` (1–50, predeterminado 12). La respuesta incluye `total_resultados` (o `total_productos` en `/principal`), `pagina`, `por_pagina` y `total_paginas`. Una página posterior a la última devuelve una lista vacía. |
 | Errores | Siempre `{"error": {"codigo": "...", "mensaje": "...", "detalles": {...}?}}`. `mensaje` es apto para mostrar al usuario; el frontend decide por `codigo`. |
 
 ### Códigos de error comunes
@@ -44,6 +45,12 @@ Contratos para el desarrollo del frontend (React).
 | 409 | `carrito_vacio` | Confirmar sin carrito abierto o sin artículos (también al repetir una confirmación). | `GET /carrito`. |
 | 409 | `articulos_no_disponibles` | Al confirmar, algún artículo no está disponible; `detalles.items` los lista. | Volver al carrito. |
 | 409 | `carrito_no_modificable` | El carrito ya fue convertido en pedido o abandonado. | Recargar `GET /carrito`. |
+| 404 | `categoria_no_encontrada` / `usuario_no_encontrado` | Recurso administrativo inexistente. | — |
+| 409 | `categoria_duplicada` / `referencia_duplicada` / `sku_duplicado` / `variante_duplicada` | Unicidad (nombre de categoría sin distinguir mayúsculas, referencia, SKU, combinación talla/color/compatibilidad). | Mostrar junto al campo. |
+| 409 | `transicion_no_permitida` | Cambio de estado de pedido no válido; `detalles.estado_actual` y `detalles.transiciones_permitidas`. | Recargar el pedido. |
+| 409 | `operacion_sobre_si_mismo` | El administrador intenta cambiar su propio rol o desactivarse. | Mostrar `mensaje`. |
+| 502 | `correo_no_enviado` | Resend rechazó el correo o no respondió a tiempo. `detalles.motivo`: `configuracion_remitente`, `limite_de_envios`, `solicitud_rechazada` o `servicio_no_disponible`. | Reintentar más tarde u ofrecer la descarga del PDF. |
+| 503 | `correo_no_configurado` | Faltan `RESEND_API_KEY` o `MAIL_FROM` en el servidor. | Ofrecer la descarga del PDF. |
 | 429 | `demasiadas_solicitudes` | 5 intentos de login fallidos en 15 min (mismo correo e IP). Cabecera `Retry-After` en segundos. | Mostrar `mensaje`; deshabilitar el botón un tiempo. |
 | 500 | `error_interno` | Error inesperado. Sin detalles técnicos. | Mensaje genérico. |
 | 503 | `base_de_datos_no_disponible` | PostgreSQL no configurado o no responde. | Mensaje genérico; reintentar. |
@@ -62,11 +69,16 @@ Los roles se leen de la base de datos en **cada** petición protegida: un cambio
 | Actualizar perfil propio (RF-10) | ✔ | — (solo `/auth/me`) | ✔ (el suyo) |
 | Direcciones propias (RF-11) y carrito propio (RF-12–RF-15) | ✔ | — | ✔ (los suyos) |
 | Registrar pedido y consultar su detalle (RF-16–RF-19) | ✔ | — | ✔ (los suyos) |
-| Historial y estado de pedidos propios (RF-20–RF-21) | ✔ *(planificado)* | — | ✔ *(planificado)* |
-| Gestión de pedidos e inventario (RF-29–RF-34) | — | ✔ *(planificado)* | ✔ *(planificado)* |
-| Administración de usuarios, productos, categorías, reportes | — | — | ✔ *(planificado)* |
+| Historial y estado de pedidos propios (RF-20–RF-21) | ✔ | — | ✔ (los suyos) |
+| Bandeja y detalle de pedidos recibidos, cambio de estado y cancelación con devolución de stock (RF-32–RF-33) | — | ✔ | ✔ |
+| Consultar existencias, stock bajo y kárdex (RF-31, RF-34) | — | ✔ | ✔ |
+| Registrar entradas y salidas de inventario (RF-29, RF-30) | — | ✔ | ✔ |
+| Registrar **ajustes** de inventario (RF-30) | — | — | ✔ |
+| CRUD de categorías, productos, variantes, imágenes y precios (RF-22–RF-28) | — | — | ✔ |
+| Administración de usuarios (alta de empleados, rol, activo) | — | — | ✔ |
+| Reportes, estadísticas, PDF y envío por correo (RF-35) | — | — | ✔ |
 
-El administrador tiene acceso a todas las funcionalidades; en perfil, direcciones y carrito opera sobre **sus propios** datos (la gestión de otros usuarios pertenece al módulo de administración). Un empleado que llame a perfil, direcciones o carrito recibe `403`. Para el **menú por rol** en React basta con `usuario.rol`; la API vuelve a verificar el permiso en cada llamada (el menú solo es una ayuda visual).
+El administrador tiene acceso a todas las funcionalidades; en perfil, direcciones y carrito opera sobre **sus propios** datos (la gestión de otros usuarios pertenece al módulo de administración). Un empleado que llame a perfil, direcciones, carrito o pedidos propios recibe `403`. Para el **menú por rol** en React basta con `usuario.rol`; la API vuelve a verificar el permiso en cada llamada (el menú solo es una ayuda visual).
 
 ## 3. Diagnóstico (públicos)
 
@@ -355,6 +367,8 @@ Errores: `400 validacion` / `campo_no_permitido` / `solicitud_invalida`, `401`, 
 
 ## 9. Pedidos (RF-16 a RF-19) — Implementado
 
+Historial (RF-20/RF-21): §10. La cancelación es operativa (empleado o administrador, §13).
+
 Roles: `cliente`, `administrador` (cada uno **sus** pedidos; la gestión de pedidos de otros usuarios es RF-32/RF-33). Empleado → `403`.
 
 ### `POST /api/pedidos` — Confirmar el carrito como pedido (RF-16, RF-17, RF-18, RF-19)
@@ -439,36 +453,300 @@ Errores: `401`, `403`, `404 pedido_no_encontrado` (inexistente o de otro usuario
 2. Selección de dirección (`GET /direcciones`; preseleccionar la `principal`; enlace para crear una con `POST /direcciones`). Campo opcional de observaciones.
 3. "Confirmar pedido" → `POST /pedidos` con `{id_direccion, observaciones}`. **Deshabilitar el botón mientras la petición está en curso**.
 4. `201` → limpiar el carrito del estado global (o `GET /carrito`) y navegar a `/pedidos/{id_pedido}` mostrando la respuesta.
-5. `409 articulos_no_disponibles` → volver al carrito (`GET /carrito`), que marcará las líneas con su motivo. `409 carrito_vacio` → `GET /carrito` (posible doble envío: si ya hay un pedido, el usuario lo verá en su historial cuando exista RF-20). `404 direccion_no_encontrada` → recargar direcciones.
+5. `409 articulos_no_disponibles` → volver al carrito (`GET /carrito`), que marcará las líneas con su motivo. `409 carrito_vacio` → `GET /carrito` (posible doble envío: si ya hay un pedido, el usuario lo verá en `GET /pedidos`, §10). `404 direccion_no_encontrada` → recargar direcciones.
 
-## 10. Contrato para los siguientes módulos de pedidos e inventario
+## 10. Historial de pedidos propios (RF-20, RF-21) — Implementado
 
-Métodos reutilizables (todos reciben la conexión `conn` de `database.transaccion()` del servicio que llama; nunca hacen `commit`/`rollback`):
+Roles: `cliente`, `administrador` (cada uno **sus** pedidos). Empleado → `403`. Un pedido ajeno responde `404 pedido_no_encontrado` (nunca se revela que existe).
 
-| Método | Uso |
+### `GET /api/pedidos` — Historial (RF-20) con estado (RF-21)
+
+| Parámetro | Regla |
 |---|---|
-| `PedidoDAO.obtener_de_usuario(conn, id_pedido, id_usuario)` | `Pedido` con `detalles` o `None`. Base para RF-20/RF-21. |
-| `PedidoDAO.listar_detalles(conn, id_pedido)` | Líneas con importes históricos y descripción actual. Reutilizable en RF-32 (detalle para el empleado). |
-| `models.pedido.Pedido.to_dict()` | Formato JSON del pedido; mantenerlo en el historial y en la vista del empleado. |
-| `InventarioDAO.bloquear_variantes(conn, ids)` | Bloqueo en orden ascendente de `id_variante` antes de modificar varias variantes. |
-| `InventarioDAO.registrar_salida_por_pedido(...)` | Patrón de referencia: `UPDATE` condicional + movimiento en una sola sentencia (CTE), `stock_anterior/stock_nuevo` desde `RETURNING`. |
-| `CarritoDAO.obtener_abierto`, `listar_items`, `marcar_convertido` | Usados por el registro del pedido. |
+| `estado` | Opcional: `pendiente`, `confirmado`, `en_preparacion`, `enviado`, `entregado`, `cancelado`. |
+| `pagina`, `por_pagina` | Paginación (§1). |
 
-**RF-20 / RF-21 (historial y estado del cliente):** `GET /api/pedidos` y el estado ya viene en `GET /api/pedidos/{id}`. Filtrar siempre `WHERE id_usuario = usuario_actual().id_usuario AND activo`, orden `fecha DESC` (índice `ix_pedido_id_usuario_fecha`). Responder `404` a pedidos ajenos. Registrar la ruta en el mismo `pedido_controller.py` (`GET ""` aún no existe).
+Más recientes primero. Importes **históricos** (los guardados al comprar).
 
-**RF-29 a RF-31 (entradas, salidas y ajustes manuales):** añadir métodos a `dao/inventario_dao.py` con el patrón de database/README.md §8.2: `id_pedido = NULL`, `id_usuario` = empleado/administrador, `tipo` `entrada`/`salida` con cantidad positiva o `ajuste` con diferencia con signo ≠ 0, `motivo` obligatorio. Nunca modificar `stock` sin su movimiento, y nunca editar ni desactivar movimientos (las correcciones son nuevos ajustes).
+```json
+200 {
+  "pedidos": [
+    {"id_pedido": 15, "fecha": "2026-12-05T15:30:00+00:00", "estado": "enviado",
+     "fecha_actualizacion": "2026-12-06T13:00:00+00:00",
+     "municipio_entrega": "Tuluá", "departamento_entrega": "Valle del Cauca",
+     "cantidad_items": 2, "cantidad_unidades": 3, "subtotal": "900000.00", "total": "900000.00"}
+  ],
+  "total_resultados": 1, "pagina": 1, "por_pagina": 12, "total_paginas": 1
+}
+```
+Sin pedidos: `200` con `"pedidos": []`. El detalle completo y el estado actual de cada uno: `GET /api/pedidos/{id}` (§9).
 
-**RF-32 / RF-33 (gestión de pedidos por empleados):**
-- Transiciones condicionales (database/README.md §7 y §8.5): `UPDATE pedido SET estado = :nuevo, fecha_actualizacion = CURRENT_TIMESTAMP, id_usuario_actualizacion = :empleado WHERE id_pedido = :p AND estado = :esperado RETURNING id_pedido` (0 filas → `409`). La base exige `id_usuario_actualizacion` en todo estado distinto de `pendiente`.
-- **Confirmar el pedido (`pendiente → confirmado`) NO vuelve a descontar inventario**: el stock ya se descontó al registrarlo. La "verificación de disponibilidad" del empleado es solo informativa.
-- **Cancelar** (cuando se implemente) sí devuelve stock: por línea, en orden de `id_variante`, `UPDATE stock = stock + n` + movimiento `entrada` con `id_pedido` (la restricción `UNIQUE (id_pedido, id_variante, tipo)` impide devolver dos veces). Ver §8.4.
-- Rol: `requiere_rol(EMPLEADO)` (el administrador también pasa).
+### Cancelación
 
-## 11. Planificados para la entrega 1 (contratos a detallar en su etapa)
+El cliente **no** cancela pedidos: la cancelación directa por el cliente no forma parte de las 24 historias de usuario ni de los 35 RF. Si necesita anular una compra, la cancela un empleado o el administrador con `PATCH /api/gestion/pedidos/{id}/estado` (§13), que devuelve el stock; el cliente ve el nuevo estado en su historial y en el detalle (RF-21).
 
-| Método y ruta | RF | Roles | Estado |
-|---|---|---|---|
-| `GET /api/pedidos` (historial propio) | RF-20, RF-21 | cliente | Planificado (ver §10) |
-| Gestión de pedidos e inventario | RF-29–RF-34 | empleado, administrador | Planificado (ver §10) |
+## 11. Administración del catálogo (RF-22 a RF-28) — Implementado
 
-Los recursos de cliente se filtran siempre por el usuario del token; un recurso ajeno responde `404` (no `403`) para no revelar su existencia.
+Rol: **`administrador`**. Cliente o empleado → `403`. Incluye registros **inactivos**. Nunca se borra: "eliminar" = `PATCH {"activo": false}` (borrado lógico).
+
+### 11.1 Categorías (RF-25)
+
+**Objeto `CategoriaAdmin`:**
+```json
+{"id_categoria": 1, "nombre": "Cascos", "descripcion": "Cascos integrales...", "activo": true,
+ "fecha_creacion": "2026-11-24T20:00:00+00:00", "cantidad_productos": 3, "cantidad_productos_activos": 3}
+```
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /api/admin/categorias?incluir_inactivas=true` | — | `200 {"categorias": [CategoriaAdmin]}` ordenadas por nombre. `incluir_inactivas=false` para solo activas. |
+| `POST /api/admin/categorias` | `{"nombre", "descripcion"?, "activo"?}` | `201 {"categoria": CategoriaAdmin}` |
+| `GET /api/admin/categorias/{id}` | — | `200 {"categoria": CategoriaAdmin}` |
+| `PATCH /api/admin/categorias/{id}` | Uno o más de `nombre`, `descripcion`, `activo` | `200 {"categoria": CategoriaAdmin}` |
+
+Reglas: `nombre` 1–60 caracteres, único **sin distinguir mayúsculas** (`409 categoria_duplicada`); `descripcion` ≤ 1000 (`null` la borra). Desactivar una categoría oculta sus productos del catálogo sin modificarlos; al reactivarla reaparecen. Errores: `400 validacion` / `campo_no_permitido`, `404 categoria_no_encontrada`, `409 categoria_duplicada`.
+
+### 11.2 Productos (RF-22, RF-23, RF-24, RF-26, RF-28)
+
+**Objeto `ProductoAdmin`:**
+```json
+{"id_producto": 21, "id_categoria": 2, "categoria": "Guantes", "categoria_activa": true,
+ "nombre": "Guantes Pista", "referencia": "GUA-PIS-001", "descripcion": null, "marca": "MotoAndes",
+ "precio": "120000.50", "imagen": "https://cdn.ejemplo.com/guantes.jpg", "activo": true,
+ "stock_total": 7, "cantidad_variantes": 2, "cantidad_variantes_activas": 2, "variantes_bajo_stock": 1,
+ "visible_en_catalogo": true,
+ "variantes": [VarianteAdmin]}          // solo en POST, GET /{id} y PATCH
+```
+**Objeto `VarianteAdmin`:** `{"id_variante", "id_producto", "talla", "color", "compatibilidad", "sku", "stock", "stock_minimo", "bajo_stock", "activo"}`.
+
+| Método y ruta | Notas |
+|---|---|
+| `GET /api/admin/productos` | Parámetros: `busqueda` (nombre o referencia, parcial), `categoria` (id), `activo` (`true`/`false`), paginación. `200 {"productos": [ProductoAdmin sin variantes], "total_resultados", ...}`. Más recientes primero. |
+| `POST /api/admin/productos` | RF-22. `201 {"producto": ProductoAdmin}`. Ver cuerpo abajo. |
+| `GET /api/admin/productos/{id}` | `200 {"producto": ProductoAdmin}` con **todas** las variantes (activas e inactivas). |
+| `PATCH /api/admin/productos/{id}` | RF-23 editar; RF-24 `{"activo": false\|true}`; RF-26 `{"imagen": "https://..."}` o `{"imagen": null}`; RF-28 `{"precio": "99000.00"}`. Parcial: uno o más de `id_categoria`, `nombre`, `referencia`, `descripcion`, `marca`, `precio`, `imagen`, `activo`. `200 {"producto": ProductoAdmin}`. |
+
+Cuerpo de creación:
+```json
+{"id_categoria": 2, "nombre": "Guantes Pista", "referencia": "gua-pis-001", "precio": "120000.50",
+ "descripcion": "Cuero y kevlar", "marca": "MotoAndes", "imagen": "https://cdn.ejemplo.com/guantes.jpg",
+ "activo": true,
+ "variantes": [
+   {"talla": "M", "color": "Negro", "sku": "GUA-PIS-001-M-NEG", "stock_minimo": 3, "stock_inicial": 10},
+   {"talla": "L", "color": "Negro", "sku": "GUA-PIS-001-L-NEG"}
+ ]}
+```
+
+| Campo | Regla |
+|---|---|
+| `id_categoria` | Obligatorio; debe existir (si no, `400 validacion`). |
+| `nombre` | Obligatorio, 1–150. |
+| `referencia` | Obligatoria, 1–50; se guarda en **MAYÚSCULAS**; solo `A-Z 0-9 . _ / -`. Única (`409 referencia_duplicada`). |
+| `precio` | Obligatorio. Cadena decimal (recomendado, p. ej. `"120000.50"`) o número; ≥ 0, máx. 2 decimales, ≤ 999999999999.99. |
+| `imagen` | Opcional. **Una** imagen por producto: URL absoluta `http(s)://` ≤ 500 (el archivo se aloja fuera de la API; alcance aprobado, §17). |
+| `descripcion` ≤ 5000, `marca` ≤ 80 | Opcionales. |
+| `variantes` | Opcional, 1–50 elementos. **Si se omite** se crea la **variante base** (sin talla/color/compatibilidad) con `sku` = referencia. Cada variante: `sku` obligatorio (MAYÚSCULAS, `A-Z 0-9 . _ / -`, ≤ 60, único → `409 sku_duplicado`), `talla` ≤ 20, `color` ≤ 40, `compatibilidad` ≤ 150, `stock_minimo` 0–1000000 (predeterminado 5), `stock_inicial` 0–1000000 (predeterminado 0), `activo`. Combinación talla/color/compatibilidad repetida → `409 variante_duplicada`. Errores de una variante: `detalles.campos["variantes[0].sku"]`. |
+| Otros (`stock`, `id_producto`, …) | `400 campo_no_permitido`. |
+
+- Todo se crea en **una transacción**: si falla una variante, no queda ni el producto ni las demás.
+- **Stock inicial:** la variante nace con stock 0; si `stock_inicial > 0` se registra un movimiento `entrada` con motivo "Inventario inicial" y el administrador como responsable (el stock nunca cambia sin su movimiento).
+- **Precio (RF-28):** cambiarlo no altera pedidos anteriores (`detalle_pedido.precio_unitario` es histórico). Los carritos abiertos muestran el precio nuevo.
+- **Desactivar (RF-24):** el producto sale del catálogo (`GET /api/productos/{id}` → 404), no se puede agregar al carrito (`409 producto_no_disponible`) y en carritos abiertos aparece con `motivo_no_disponible: "producto_inactivo"`. Pedidos y movimientos se conservan.
+
+### 11.3 Variantes (RF-27)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /api/admin/productos/{id}/variantes` | Igual que un elemento de `variantes` (incluye `stock_inicial`) | `201 {"variante": VarianteAdmin}` |
+| `PATCH /api/admin/variantes/{id}` | Uno o más de `talla`, `color`, `compatibilidad`, `sku`, `stock_minimo`, `activo` | `200 {"variante": VarianteAdmin}` |
+
+`stock` **no** es editable (`400 campo_no_permitido`): use `POST /api/inventario/movimientos` (§12). `stock_minimo` es el **umbral de stock bajo** de RF-34. Una variante inactiva no se puede agregar al carrito ni vender. Errores: `404 producto_no_encontrado` / `variante_no_encontrada`, `409 sku_duplicado` / `variante_duplicada`.
+
+## 12. Inventario (RF-29, RF-30, RF-31, RF-34) — Implementado
+
+Roles: `empleado`, `administrador`. Cliente → `403`.
+
+**Objeto `Existencia`:**
+```json
+{"id_variante": 4, "id_producto": 2, "nombre": "Casco abatible Urbano Pro", "referencia": "CAS-ABA-002",
+ "categoria": "Cascos", "id_categoria": 1, "sku": "CAS-ABA-002-M-BLA", "talla": "M", "color": "Blanco",
+ "compatibilidad": null, "stock": 3, "stock_minimo": 5, "bajo_stock": true, "faltante": 2,
+ "variante_activa": true, "producto_activo": true, "categoria_activa": true}
+```
+
+| Método y ruta | Notas |
+|---|---|
+| `GET /api/inventario` | Existencias actuales por variante. Parámetros: `busqueda` (nombre, referencia o SKU), `categoria`, `incluir_inactivas` (`false` por defecto), paginación. `200 {"variantes": [Existencia], "total_resultados", ...}`. |
+| `GET /api/inventario/stock-bajo` | **RF-34**: variantes activas de productos activos con `stock < stock_minimo`, las de mayor `faltante` primero. Mismos parámetros. |
+| `GET /api/inventario/variantes/{id}` | `200 {"variante": Existencia}` (activa o no). |
+| `GET /api/inventario/movimientos` | Kárdex (todos los movimientos, recientes primero). Filtros: `id_variante`, `tipo` (`entrada`/`salida`/`ajuste`), `id_pedido`, `desde`/`hasta`, paginación. `200 {"movimientos": [Movimiento], "total_resultados", ...}`. |
+| `POST /api/inventario/movimientos` | **RF-29/RF-30/RF-31**. `201 {"movimiento": Movimiento, "existencia": Existencia}`. |
+
+**Objeto `Movimiento`:**
+```json
+{"id_movimiento": 41, "fecha": "2026-12-12T16:20:00+00:00", "tipo": "entrada", "cantidad": 10,
+ "stock_anterior": 5, "stock_nuevo": 15, "motivo": "Compra a proveedor", "id_pedido": null,
+ "id_variante": 2, "sku": "CAS-INT-001-M-NEG", "talla": "M", "color": "Negro mate", "compatibilidad": null,
+ "id_producto": 1, "producto": "Casco integral Ruta X1", "referencia": "CAS-INT-001",
+ "usuario": {"id_usuario": 2, "nombre": "Eva Empleado", "rol": "empleado"}}
+```
+
+Cuerpo del registro:
+```json
+{"id_variante": 2, "tipo": "entrada", "cantidad": 10, "motivo": "Compra a proveedor"}
+```
+
+| Campo | Regla |
+|---|---|
+| `id_variante` | Obligatorio; inexistente → `404 variante_no_encontrada`. |
+| `tipo` | `entrada` (suma), `salida` (resta) o `ajuste` (corrección por conteo, **solo administrador** → empleado recibe `403`). |
+| `cantidad` | Entero JSON. `entrada`/`salida`: 1–1000000. `ajuste`: **diferencia con signo** entre −1000000 y 1000000, distinta de 0 (`+3` suma, `-2` resta). Cadenas, decimales o booleanos → `400`. |
+| `motivo` | Obligatorio, 1–255 caracteres. |
+| Otros (`stock`, `stock_nuevo`, `id_usuario`, …) | `400 campo_no_permitido`. |
+
+Reglas: el responsable es el usuario del token y la fecha la pone PostgreSQL. `UPDATE` del stock e `INSERT` del movimiento van en **la misma sentencia y transacción**; `stock_anterior`/`stock_nuevo` salen del propio `UPDATE ... RETURNING` (correctos aunque dos empleados operen a la vez). Si el resultado fuera negativo → `409 stock_insuficiente` con `detalles.stock_disponible` y **no se modifica nada**. La bitácora es inmutable: un error se corrige con un nuevo `ajuste`.
+
+## 13. Gestión de pedidos (RF-32, RF-33) — Implementado
+
+Roles: `empleado`, `administrador`. Cliente → `403`.
+
+### `GET /api/gestion/pedidos` — Pedidos recibidos (RF-32)
+
+Parámetros: `estado`, `desde`/`hasta`, `busqueda` (número de pedido exacto, o nombre/correo del cliente, parcial), paginación. Más recientes primero.
+
+```json
+200 {"pedidos": [
+  {"id_pedido": 15, "fecha": "...", "estado": "pendiente", "fecha_actualizacion": "...",
+   "municipio_entrega": "Tuluá", "departamento_entrega": "Valle del Cauca",
+   "cantidad_items": 2, "cantidad_unidades": 3, "subtotal": "900000.00", "total": "900000.00",
+   "cliente": {"id_usuario": 7, "nombre": "Ana", "apellido": "Pérez", "correo": "ana@ejemplo.com", "telefono": null}}
+ ], "total_resultados": 1, "pagina": 1, "por_pagina": 12, "total_paginas": 1}
+```
+
+### `GET /api/gestion/pedidos/{id}` — Detalle y verificación (RF-32, RF-33)
+
+`200 {"pedido": Pedido}` con el formato de §9 más:
+- `cliente` (como arriba), `id_usuario_actualizacion` (responsable del último cambio),
+- `transiciones_permitidas`: estados a los que puede pasar ahora (p. ej. `["confirmado", "cancelado"]`),
+- en cada línea de `detalles`: `stock_actual` y `variante_activa` (**verificación informativa**: el stock del pedido ya se descontó al registrarlo).
+
+Errores: `404 pedido_no_encontrado`.
+
+### `PATCH /api/gestion/pedidos/{id}/estado` — Confirmar y actualizar el estado (RF-33)
+
+```json
+{"estado": "confirmado"}
+```
+
+```
+pendiente ──► confirmado ──► en_preparacion ──► enviado ──► entregado
+    │              │                │
+    └──────────────┴────────────────┴──► cancelado
+```
+
+- Solo se aceptan las transiciones del diagrama; cualquier otra → `409 transicion_no_permitida` con `detalles.estado_actual` y `detalles.transiciones_permitidas`. `enviado` ya no se puede cancelar; `entregado` y `cancelado` son finales.
+- Confirmar y avanzar **no** tocan el inventario. **Cancelar devuelve el stock** de cada línea con movimientos `entrada` asociados al pedido, en la misma transacción que el cambio de estado.
+- Se registran `fecha_actualizacion` e `id_usuario_actualizacion` (quien hizo el cambio).
+- Concurrencia: el pedido se bloquea (`FOR NO KEY UPDATE`), la transición se valida con el estado leído **bajo el bloqueo** y el `UPDATE` es condicional sobre ese estado. Dos cambios simultáneos se aplican uno tras otro: el segundo se evalúa contra el estado que dejó el primero (p. ej. confirmar y cancelar a la vez termina siempre en `cancelado`; si la cancelación llega primero, la confirmación recibe `409`). Una cancelación doble nunca devuelve stock dos veces (transición condicional + `UNIQUE (id_pedido, id_variante, tipo)`).
+
+`200 {"pedido": Pedido}` (vista de gestión, ya actualizada). Errores: `400 validacion` (estado desconocido), `400 campo_no_permitido`, `404`, `409 transicion_no_permitida`.
+
+## 14. Reportes, estadísticas, PDF y correo (RF-34, RF-35) — Implementado
+
+Rol: **`administrador`**. Datos reales de PostgreSQL: sin registros, los totales son `0`/`"0.00"` y las listas `[]` (nunca datos ficticios).
+
+Parámetros comunes: `desde`, `hasta` (`AAAA-MM-DD`, inclusive, hora de Colombia). Sin fechas: **últimos 30 días** hasta hoy. Solo `desde`: hasta hoy. Solo `hasta`: los 30 días que terminan en esa fecha. Rango máximo **731 días**; `desde > hasta` o formato inválido → `400 parametro_invalido` con `detalles.parametro`. "Ventas" = pedidos **no cancelados**. Todas las respuestas incluyen `"rango": {"desde", "hasta"}`.
+
+| Método y ruta | Respuesta (además de `rango`) | Gráfico sugerido |
+|---|---|---|
+| `GET /api/reportes/resumen-pedidos` | **RF-35.** `totales` (`total_pedidos`, `pedidos_validos`, `pedidos_cancelados`, `pedidos_entregados`, `ventas_total`, `ticket_promedio`, `unidades_vendidas`, `clientes_distintos`), `por_estado` (los 6 estados, en orden, con `cantidad` y `total`), `serie_diaria` (`[{periodo, pedidos, ingresos}]`, un elemento por día, días sin ventas en 0). | Tarjetas KPI + barras por estado + línea |
+| `GET /api/reportes/pedidos-por-estado` | `por_estado` | Dona / barras |
+| `GET /api/reportes/ventas?agrupacion=dia\|semana\|mes` | `ventas_total`, `pedidos_validos`, `ticket_promedio`, `serie` (`periodo` = inicio del día/semana (lunes)/mes) | Línea o área |
+| `GET /api/reportes/productos-mas-vendidos?limite=10` | `productos`: `[{id_producto, nombre, referencia, categoria, unidades, ingresos, pedidos}]` (`limite` 1–50) | Barras horizontales |
+| `GET /api/reportes/ventas-por-categoria` | `categorias`: `[{id_categoria, categoria, unidades, ingresos}]` | Dona |
+| `GET /api/reportes/clientes-frecuentes?limite=10` | `clientes`: `[{id_usuario, nombre, correo, pedidos, total_comprado}]` | Tabla / barras |
+| `GET /api/reportes/inventario` | Sin fechas (existencias actuales). `totales` (`unidades`, `variantes`, `variantes_bajo_stock`, `variantes_agotadas`, `valor_inventario` = Σ stock × precio vigente) y `por_categoria` (categorías activas: `productos`, `variantes`, `unidades`, `valor_inventario`, `variantes_bajo_stock`, `variantes_agotadas`). | Barras apiladas |
+| `GET /api/reportes/movimientos-inventario` | `por_tipo` (`entrada`, `salida`, `ajuste` con `movimientos`, `unidades` y, en ajuste, `ajuste_neto`) y `serie_diaria` (`[{fecha, entradas, salidas}]`). | Barras agrupadas |
+
+Importes como cadena decimal (§1): para graficar, `Number(valor)`.
+
+### `GET /api/reportes/{tipo}/pdf` — Informe PDF
+
+`tipo`: `pedidos` (resumen RF-35, pedidos por estado y detalle de hasta 500 pedidos), `ventas` (resumen, productos más vendidos, ventas por categoría y por día) o `inventario` (existencias por categoría, variantes con stock bajo y movimientos del periodo). Acepta `desde`/`hasta`.
+
+Responde `200` con `Content-Type: application/pdf` y `Content-Disposition: attachment; filename="fullbikers-ventas-2026-11-13-a-2026-12-12.pdf"` (cabecera expuesta por CORS). Tipo desconocido → `400 parametro_invalido`.
+
+En React (el token va en la cabecera, por eso no sirve un `<a href>` directo):
+```js
+const r = await fetch(`${API}/reportes/ventas/pdf?desde=2026-12-01&hasta=2026-12-12`,
+                      { headers: { Authorization: `Bearer ${token}` } });
+const url = URL.createObjectURL(await r.blob());   // luego <a download> y URL.revokeObjectURL
+```
+
+### `POST /api/reportes/enviar` — Enviar un informe PDF por correo
+
+```json
+{"tipo": "inventario", "desde": "2026-12-01", "hasta": "2026-12-12", "destinatario": "gerencia@ejemplo.com"}
+```
+`tipo` obligatorio; `desde`/`hasta` opcionales (mismas reglas); `destinatario` opcional (por defecto, el correo del administrador autenticado; se normaliza a minúsculas). Genera el mismo PDF y lo envía como adjunto (Base64) mediante la **API HTTP de Resend** (HTTPS, compatible con el plan gratuito de Render).
+
+```json
+200 {"enviado": true, "destinatario": "gerencia@ejemplo.com", "tipo": "inventario",
+     "archivo": "fullbikers-inventario-2026-12-01-a-2026-12-12.pdf",
+     "rango": {"desde": "2026-12-01", "hasta": "2026-12-12"}}
+```
+Errores: `400 validacion` (`tipo`, `destinatario` con formato inválido o > 254 caracteres), `400 parametro_invalido` (fechas), `503 correo_no_configurado`, `502 correo_no_enviado` (con `detalles.motivo`). Configuración: `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_TIMEOUT` (backend/README.md §5 y §5.1).
+
+## 15. Administración de usuarios — Implementado
+
+Rol: **`administrador`**. Permite crear empleados (el registro público solo crea clientes) y gestionar roles. **Objeto `UsuarioAdmin`:** el de §4 más `activo` y `fecha_registro`. Nunca incluye contraseñas ni hashes.
+
+| Método y ruta | Notas |
+|---|---|
+| `GET /api/admin/usuarios` | Filtros: `rol`, `activo`, `busqueda` (nombre o correo), paginación. `200 {"usuarios": [UsuarioAdmin], "total_resultados", ...}` |
+| `POST /api/admin/usuarios` | `{"nombre", "apellido", "correo", "contrasena", "telefono"?, "rol"}` con las reglas del registro (§4) y `rol` ∈ `cliente`, `empleado`, `administrador`. `201 {"usuario": UsuarioAdmin}`. `409 correo_ya_registrado`. |
+| `GET /api/admin/usuarios/{id}` | `200 {"usuario": UsuarioAdmin}`; `404 usuario_no_encontrado`. |
+| `PATCH /api/admin/usuarios/{id}` | `{"rol"?, "activo"?}`. Desactivar tiene efecto **inmediato** (la siguiente petición del usuario recibe `401`) y su carrito abierto pasa a `abandonado`. Sobre sí mismo → `409 operacion_sobre_si_mismo`. |
+
+## 16. Trazabilidad de requerimientos
+
+| RF | Endpoint(s) | Sección |
+|---|---|---|
+| RF-01, RF-02 | `GET /api/principal`, `GET /api/productos` | §5 |
+| RF-03, RF-04 | `GET /api/productos?busqueda=&categoria=` | §5 |
+| RF-05 | `GET /api/productos/{id}` | §5 |
+| RF-06, RF-07 | `POST /api/auth/register` | §4 |
+| RF-08, RF-09 | `POST /api/auth/login`, `POST /api/auth/logout` | §4 |
+| RF-10 | `GET /api/auth/me`, `PATCH /api/perfil` | §6 |
+| RF-11 | `/api/direcciones` (CRUD + `{"principal": true}`) | §7 |
+| RF-12 a RF-15 | `/api/carrito`, `/api/carrito/items` | §8 |
+| RF-16 a RF-19 | `POST /api/pedidos`, `GET /api/pedidos/{id}` | §9 |
+| RF-20, RF-21 | `GET /api/pedidos`, `GET /api/pedidos/{id}` | §10 |
+| RF-22, RF-23, RF-24, RF-26, RF-28 | `POST/GET/PATCH /api/admin/productos` | §11.2 |
+| RF-25 | `/api/admin/categorias` | §11.1 |
+| RF-27 | `POST /api/admin/productos/{id}/variantes`, `PATCH /api/admin/variantes/{id}` | §11.3 |
+| RF-29, RF-30, RF-31 | `POST /api/inventario/movimientos`, `GET /api/inventario`, `GET /api/inventario/movimientos` | §12 |
+| RF-32, RF-33 | `/api/gestion/pedidos` (incluye la cancelación operativa) | §13 |
+| RF-34 | `GET /api/inventario/stock-bajo`, `PATCH /api/admin/variantes/{id}` (`stock_minimo`) | §12, §11.3 |
+| RF-35 | `GET /api/reportes/resumen-pedidos`, `GET /api/reportes/pedidos/pdf` | §14 |
+
+**Consultas adicionales de utilidad para el negocio (más allá del CRUD y de las consultas por clave primaria):** (1) historial de pedidos del cliente filtrado por estado; (2) bandeja de pedidos por estado, fecha y cliente; (3) pedidos por estado; (4) ventas por día/semana/mes; (5) ticket promedio y totales del periodo; (6) productos más vendidos; (7) ventas por categoría; (8) clientes frecuentes; (9) existencias por categoría y valor del inventario; (10) variantes con stock bajo ordenadas por faltante; (11) kárdex filtrable por variante, tipo, pedido y fechas; (12) movimientos por tipo y serie diaria de entradas/salidas; (13) búsqueda administrativa de productos activos/inactivos; (14) búsqueda de usuarios por rol y estado.
+
+## 17. Decisiones de alcance y notas para el despliegue
+
+- **Imágenes (RF-26) — alcance aprobado:** **una sola imagen por producto**, guardada como URL en `producto.imagen` y administrada con `POST`/`PATCH /api/admin/productos`. No forma parte del alcance una galería de varias imágenes (sin tablas ni migraciones adicionales). La API no aloja archivos: la imagen se publica en un servicio externo y se registra su URL.
+- **Cancelación de pedidos — alcance aprobado:** solo operativa, por empleado o administrador (§13). No existe cancelación directa por el cliente (no está en las HU ni en los RF).
+- **Correo:** se envía con la API HTTP de **Resend** (HTTPS, puerto 443). El plan gratuito de Render bloquea SMTP (puertos 25, 465 y 587, https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports), pero no HTTPS. Plan gratuito de Resend: 100 correos/día y 3000/mes; 10 solicitudes/s. Sin dominio verificado (remitente `onboarding@resend.dev`) solo se puede enviar al correo del dueño de la cuenta de Resend (backend/README.md §5.1).
+- **Fechas de reportes:** se interpretan en hora de Colombia (UTC−5, sin horario de verano).
+- **Detalle de pedidos:** nombre, referencia y características se leen del producto **actual** (§9).
+
+## 18. Cambios para el frontend (React)
+
+No se modificó ningún contrato existente: todo lo que hoy usa `frontend/src/api/endpoints.js` funciona igual. Para completar la integración:
+
+1. **`endpoints.js`:** agregar `pedidosApi.listar({estado, pagina, por_pagina})`; nuevos módulos `adminCatalogoApi`, `adminUsuariosApi`, `inventarioApi`, `gestionPedidosApi` y `reportesApi` con las rutas de §11 a §15.
+2. **Cliente:** página "Mis pedidos" (`GET /pedidos`, con estado y paginación). Sin botón de cancelar: la cancelación es operativa (empleado/administrador). Ya no hace falta el aviso de "historial pendiente" ante `409 carrito_vacio` (§9).
+3. **Rutas por rol** (`utils/roles.js`): `puedeGestionar = tieneRol(usuario, EMPLEADO)` para `/gestion/pedidos` e `/inventario`; `esAdministrador` para `/admin/*` y `/reportes`. La API vuelve a verificar cada permiso.
+4. **Empleado:** bandeja de pedidos con filtros, detalle con `transiciones_permitidas` (un botón por transición) y verificación `stock_actual`; inventario con stock bajo y formulario de entrada/salida (ocultar "ajuste" si no es administrador).
+5. **Administrador:** CRUD de categorías y productos (con variantes y `stock_inicial`), edición de precio, imagen (URL) y `activo`; alta de empleados; panel de reportes con gráficos (§14) y botones "Descargar PDF" (con `fetch` + `blob`) y "Enviar por correo".
+6. **Cliente HTTP (`api/client.js`):** para el PDF, leer la respuesta como `blob` en lugar de JSON. Mostrar `correo_no_configurado` (503) y `correo_no_enviado` (502) como avisos, sin cerrar la sesión.

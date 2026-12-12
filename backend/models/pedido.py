@@ -7,7 +7,27 @@
 from models.dinero import a_decimal, serializar_dinero
 
 PENDIENTE = "pendiente"
-ESTADOS = ("pendiente", "confirmado", "en_preparacion", "enviado", "entregado", "cancelado")
+CONFIRMADO = "confirmado"
+EN_PREPARACION = "en_preparacion"
+ENVIADO = "enviado"
+ENTREGADO = "entregado"
+CANCELADO = "cancelado"
+ESTADOS = (PENDIENTE, CONFIRMADO, EN_PREPARACION, ENVIADO, ENTREGADO, CANCELADO)
+
+# Transiciones válidas (database/README.md §7). enviado, entregado y cancelado
+# no admiten cancelación; entregado y cancelado son estados finales.
+TRANSICIONES = {
+    PENDIENTE: (CONFIRMADO, CANCELADO),
+    CONFIRMADO: (EN_PREPARACION, CANCELADO),
+    EN_PREPARACION: (ENVIADO, CANCELADO),
+    ENVIADO: (ENTREGADO,),
+    ENTREGADO: (),
+    CANCELADO: (),
+}
+
+
+def transicion_valida(actual, nuevo):
+    return nuevo in TRANSICIONES.get(actual, ())
 
 
 def _iso(fecha):
@@ -58,7 +78,8 @@ class Pedido:
     def __init__(self, id_pedido, id_usuario, id_direccion, fecha, estado, subtotal, total,
                  departamento_entrega, municipio_entrega, direccion_entrega,
                  complemento_entrega=None, codigo_postal_entrega=None, observaciones=None,
-                 fecha_actualizacion=None, detalles=None, **_otros):
+                 fecha_actualizacion=None, detalles=None, cliente=None, id_usuario_actualizacion=None,
+                 **_otros):
         self.id_pedido = id_pedido
         self.id_usuario = id_usuario
         self.id_direccion = id_direccion
@@ -74,10 +95,33 @@ class Pedido:
         self.codigo_postal_entrega = codigo_postal_entrega
         self.fecha_actualizacion = fecha_actualizacion
         self.detalles = detalles or []
+        self.cliente = cliente  # solo en la vista de gestión (RF-32)
+        self.id_usuario_actualizacion = id_usuario_actualizacion
 
     @classmethod
-    def desde_fila(cls, fila, detalles=None):
-        return cls(**fila, detalles=detalles)
+    def desde_fila(cls, fila, detalles=None, cliente=None):
+        return cls(**fila, detalles=detalles, cliente=cliente)
+
+    @property
+    def transiciones_permitidas(self):
+        return list(TRANSICIONES.get(self.estado, ()))
+
+    def to_dict_gestion(self, stock_actual=None):
+        """Vista del empleado/administrador: pedido + cliente + verificación.
+
+        stock_actual: {id_variante: (stock, variante_activa)} informativo; el
+        stock de las líneas ya se descontó al registrar el pedido.
+        """
+        datos = self.to_dict()
+        datos["cliente"] = self.cliente
+        datos["id_usuario_actualizacion"] = self.id_usuario_actualizacion
+        datos["transiciones_permitidas"] = self.transiciones_permitidas
+        if stock_actual is not None:
+            for detalle in datos["detalles"]:
+                stock, activa = stock_actual.get(detalle["id_variante"], (0, False))
+                detalle["stock_actual"] = stock
+                detalle["variante_activa"] = activa
+        return datos
 
     def to_dict(self):
         return {
