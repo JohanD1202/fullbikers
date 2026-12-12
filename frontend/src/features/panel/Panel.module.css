@@ -1,0 +1,331 @@
+/* Estilos compartidos por las páginas del panel de gestión y administración.
+   Reutilizan los tokens de FullBikers (tokens.css). */
+.pagina {
+  display: grid;
+  gap: var(--e-5);
+  min-width: 0;
+}
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e-4);
+}
+.cabeceraTexto {
+  display: grid;
+  gap: var(--e-1);
+}
+.titulo {
+  font-size: var(--t-2xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.descripcion {
+  max-width: 62ch;
+  color: var(--musgo);
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Barra de filtros: una sola fila sobre los resultados */
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--e-3);
+  padding: var(--e-4) var(--e-4) var(--e-1);
+  border-radius: var(--r-superficie);
+  background: var(--papel);
+}
+.filtros > * {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.filtros > .filtroAncho {
+  flex: 2 1 260px;
+}
+.filtros > .filtroBoton {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-bottom: var(--e-3);
+}
+.resumen {
+  color: var(--musgo);
+  font-size: var(--t-sm);
+}
+
+.superficie {
+  padding: var(--e-5);
+  border-radius: var(--r-contenedor);
+  background: var(--papel);
+  min-width: 0;
+}
+.superficie > h2,
+.subtitulo {
+  font-size: var(--t-lg);
+  margin-bottom: var(--e-3);
+}
+.rejilla2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e-4);
+  align-items: start;
+}
+.rejilla3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--e-4);
+}
+
+/* Tablas: en pantallas pequeñas cada fila se convierte en una tarjeta */
+.tablaMarco {
+  overflow-x: auto;
+  border-radius: var(--r-superficie);
+  background: var(--papel);
+}
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+}
+.tabla caption {
+  text-align: left;
+}
+.tabla th {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--neblina-2);
+  color: var(--musgo);
+  font-size: var(--t-xs);
+  font-weight: 650;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.tabla td {
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--neblina);
+  vertical-align: middle;
+}
+.tabla tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tabla tbody tr:hover {
+  background: color-mix(in srgb, var(--neblina) 60%, transparent);
+}
+.tabla .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.filaInactiva td {
+  color: var(--musgo);
+}
+.celdaPrincipal {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.celdaPrincipal strong {
+  font-weight: 650;
+}
+.celdaPrincipal span,
+.tenue {
+  color: var(--musgo);
+  font-size: var(--t-xs);
+}
+.accionesFila {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--e-1);
+}
+.enlace {
+  color: var(--cordillera);
+  font-weight: 650;
+  text-decoration: none;
+}
+.enlace:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 760px) {
+  .tablaResponsiva thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tablaResponsiva,
+  .tablaResponsiva tbody,
+  .tablaResponsiva tr,
+  .tablaResponsiva td {
+    display: block;
+    width: 100%;
+  }
+  .tablaResponsiva tr {
+    padding: var(--e-2) 0;
+    border-bottom: 1px solid var(--neblina-2);
+  }
+  .tablaResponsiva td {
+    display: grid;
+    grid-template-columns: minmax(7rem, 40%) 1fr;
+    gap: var(--e-3);
+    padding: 0.35rem 1rem;
+    border: 0;
+    text-align: left !important;
+  }
+  .tablaResponsiva td::before {
+    content: attr(data-etiqueta);
+    color: var(--musgo);
+    font-size: var(--t-xs);
+    font-weight: 650;
+  }
+  .tablaResponsiva td[data-etiqueta=""]::before {
+    content: none;
+  }
+  .tablaResponsiva td[data-etiqueta=""] {
+    grid-template-columns: 1fr;
+  }
+  .accionesFila {
+    justify-content: flex-start;
+  }
+  .rejilla2,
+  .rejilla3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .rejilla3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Formularios del panel */
+.formulario {
+  display: grid;
+  gap: var(--e-1);
+}
+.dos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e-3);
+}
+.tres {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--e-3);
+}
+@media (max-width: 640px) {
+  .dos,
+  .tres {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.botones {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin-top: var(--e-3);
+}
+.alerta {
+  display: flex;
+  gap: var(--e-2);
+  align-items: flex-start;
+  padding: var(--e-3) var(--e-4);
+  border-radius: var(--r-campo);
+  background: var(--peligro-suave);
+  color: var(--peligro);
+  font-size: var(--t-sm);
+  font-weight: 550;
+}
+.alertaAviso {
+  background: var(--aviso-suave);
+  color: var(--aviso);
+}
+.alertaInfo {
+  background: var(--info-suave);
+  color: var(--info);
+}
+.alerta svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* Datos clave (definiciones) */
+.datos {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+}
+.datos div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 35%) 1fr;
+  gap: var(--e-3);
+}
+.datos dt {
+  color: var(--musgo);
+  font-size: var(--t-sm);
+}
+.datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Indicadores (KPI) */
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--e-3);
+}
+.indicador {
+  display: grid;
+  gap: var(--e-1);
+  padding: var(--e-4) var(--e-5);
+  border-radius: var(--r-superficie);
+  background: var(--papel);
+}
+.indicador dt {
+  color: var(--musgo);
+  font-size: var(--t-xs);
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.indicador dd {
+  margin: 0;
+  font-size: var(--t-xl);
+  font-weight: 800;
+  font-variation-settings: "wdth" 115;
+  font-variant-numeric: tabular-nums;
+}
+.indicador small {
+  color: var(--musgo);
+  font-size: var(--t-xs);
+}
+
+/* Selector compacto dentro de una fila de tabla */
+.selectorFila {
+  min-height: 36px;
+  padding: 0 2rem 0 0.75rem;
+  border: 1px solid var(--neblina-2);
+  border-radius: var(--r-control);
+  background: var(--papel)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235e7a72' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 0.6rem center;
+  color: var(--asfalto);
+  font: inherit;
+  font-size: var(--t-sm);
+  appearance: none;
+  cursor: pointer;
+}
+.selectorFila:focus-visible {
+  outline: 2px solid var(--cordillera);
+  outline-offset: 2px;
+}

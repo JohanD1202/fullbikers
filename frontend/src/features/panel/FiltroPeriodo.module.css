@@ -1,0 +1,57 @@
+.periodo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: var(--e-2) var(--e-4);
+  align-items: center;
+  padding: var(--e-4) var(--e-4) var(--e-1);
+  border-radius: var(--r-superficie);
+  background: var(--papel);
+}
+.atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin-bottom: var(--e-3);
+}
+.atajo {
+  min-height: 40px;
+  padding: 0 1rem;
+  border: 1px solid var(--neblina-2);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--asfalto-2);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.atajo:hover {
+  background: var(--neblina);
+}
+.atajo:focus-visible {
+  outline: 2px solid var(--cordillera);
+  outline-offset: 2px;
+}
+.activo,
+.activo:hover {
+  border-color: var(--cordillera);
+  background: var(--cordillera);
+  color: var(--papel);
+}
+.fechas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--e-3);
+}
+.aplicado {
+  grid-column: 1 / -1;
+  margin-bottom: var(--e-3);
+  color: var(--musgo);
+  font-size: var(--t-sm);
+}
+@media (max-width: 860px) {
+  .periodo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

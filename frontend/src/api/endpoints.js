@@ -1,6 +1,7 @@
 // Un módulo por recurso de la API. Solo endpoints que existen en el backend
-// (backend/API.md §3 a §9). Las rutas se escriben relativas a VITE_API_URL.
-import { solicitar } from "./client";
+// (backend/API.md §3 a §15). Las rutas se escriben relativas a VITE_API_URL.
+// Los parámetros vacíos (undefined, null, "") no se envían.
+import { descargar, solicitar } from "./client";
 
 export const authApi = {
   registrar: (datos) => solicitar("/auth/register", { metodo: "POST", cuerpo: datos }),
@@ -40,4 +41,79 @@ export const pedidosApi = {
   registrar: ({ id_direccion, observaciones }) =>
     solicitar("/pedidos", { metodo: "POST", cuerpo: { id_direccion, observaciones: observaciones || null } }),
   obtener: (id) => solicitar(`/pedidos/${id}`),
+  /** RF-20/RF-21: historial propio. */
+  listar: ({ estado, pagina, por_pagina } = {}, senal) =>
+    solicitar("/pedidos", { parametros: { estado, pagina, por_pagina }, senal }),
+};
+
+/** RF-32/RF-33 (empleado y administrador), API.md §13. */
+export const gestionPedidosApi = {
+  listar: ({ estado, desde, hasta, busqueda, pagina, por_pagina } = {}, senal) =>
+    solicitar("/gestion/pedidos", { parametros: { estado, desde, hasta, busqueda, pagina, por_pagina }, senal }),
+  obtener: (id) => solicitar(`/gestion/pedidos/${id}`),
+  cambiarEstado: (id, estado) => solicitar(`/gestion/pedidos/${id}/estado`, { metodo: "PATCH", cuerpo: { estado } }),
+};
+
+/** RF-29 a RF-31 y RF-34 (empleado y administrador; ajustes solo administrador), API.md §12. */
+export const inventarioApi = {
+  existencias: ({ busqueda, categoria, incluir_inactivas, pagina, por_pagina } = {}, senal) =>
+    solicitar("/inventario", { parametros: { busqueda, categoria, incluir_inactivas, pagina, por_pagina }, senal }),
+  stockBajo: ({ busqueda, categoria, pagina, por_pagina } = {}, senal) =>
+    solicitar("/inventario/stock-bajo", { parametros: { busqueda, categoria, pagina, por_pagina }, senal }),
+  variante: (id) => solicitar(`/inventario/variantes/${id}`),
+  movimientos: ({ id_variante, tipo, id_pedido, desde, hasta, pagina, por_pagina } = {}, senal) =>
+    solicitar("/inventario/movimientos", { parametros: { id_variante, tipo, id_pedido, desde, hasta, pagina, por_pagina }, senal }),
+  registrarMovimiento: ({ id_variante, tipo, cantidad, motivo }) =>
+    solicitar("/inventario/movimientos", { metodo: "POST", cuerpo: { id_variante, tipo, cantidad, motivo } }),
+};
+
+/** RF-22 a RF-28 (administrador), API.md §11. */
+export const adminCatalogoApi = {
+  categorias: ({ incluir_inactivas = true } = {}) =>
+    solicitar("/admin/categorias", { parametros: { incluir_inactivas } }),
+  categoria: (id) => solicitar(`/admin/categorias/${id}`),
+  crearCategoria: (datos) => solicitar("/admin/categorias", { metodo: "POST", cuerpo: datos }),
+  actualizarCategoria: (id, cambios) => solicitar(`/admin/categorias/${id}`, { metodo: "PATCH", cuerpo: cambios }),
+
+  productos: ({ busqueda, categoria, activo, pagina, por_pagina } = {}, senal) =>
+    solicitar("/admin/productos", { parametros: { busqueda, categoria, activo, pagina, por_pagina }, senal }),
+  producto: (id) => solicitar(`/admin/productos/${id}`),
+  crearProducto: (datos) => solicitar("/admin/productos", { metodo: "POST", cuerpo: datos }),
+  actualizarProducto: (id, cambios) => solicitar(`/admin/productos/${id}`, { metodo: "PATCH", cuerpo: cambios }),
+
+  crearVariante: (idProducto, datos) =>
+    solicitar(`/admin/productos/${idProducto}/variantes`, { metodo: "POST", cuerpo: datos }),
+  actualizarVariante: (id, cambios) => solicitar(`/admin/variantes/${id}`, { metodo: "PATCH", cuerpo: cambios }),
+};
+
+/** Administración de usuarios (administrador), API.md §15. */
+export const adminUsuariosApi = {
+  listar: ({ rol, activo, busqueda, pagina, por_pagina } = {}, senal) =>
+    solicitar("/admin/usuarios", { parametros: { rol, activo, busqueda, pagina, por_pagina }, senal }),
+  obtener: (id) => solicitar(`/admin/usuarios/${id}`),
+  crear: (datos) => solicitar("/admin/usuarios", { metodo: "POST", cuerpo: datos }),
+  actualizar: (id, cambios) => solicitar(`/admin/usuarios/${id}`, { metodo: "PATCH", cuerpo: cambios }),
+};
+
+/** Estadísticas, informes PDF y envío por correo (administrador), API.md §14. */
+export const reportesApi = {
+  resumenPedidos: (rango) => solicitar("/reportes/resumen-pedidos", { parametros: rango }),
+  pedidosPorEstado: (rango) => solicitar("/reportes/pedidos-por-estado", { parametros: rango }),
+  ventas: ({ agrupacion, ...rango } = {}) => solicitar("/reportes/ventas", { parametros: { ...rango, agrupacion } }),
+  productosMasVendidos: ({ limite, ...rango } = {}) =>
+    solicitar("/reportes/productos-mas-vendidos", { parametros: { ...rango, limite } }),
+  ventasPorCategoria: (rango) => solicitar("/reportes/ventas-por-categoria", { parametros: rango }),
+  clientesFrecuentes: ({ limite, ...rango } = {}) =>
+    solicitar("/reportes/clientes-frecuentes", { parametros: { ...rango, limite } }),
+  inventario: () => solicitar("/reportes/inventario"),
+  movimientosInventario: (rango) => solicitar("/reportes/movimientos-inventario", { parametros: rango }),
+  /** PDF con el token en la cabecera; devuelve {blob, nombre}. */
+  descargarPdf: (tipo, rango) =>
+    descargar(`/reportes/${tipo}/pdf`, { parametros: rango, nombre: `fullbikers-${tipo}.pdf` }),
+  /** El correo lo envía el backend (Resend); React nunca llama a Resend. */
+  enviar: ({ tipo, desde, hasta, destinatario }) =>
+    solicitar("/reportes/enviar", {
+      metodo: "POST",
+      cuerpo: Object.fromEntries(Object.entries({ tipo, desde, hasta, destinatario }).filter(([, v]) => v)),
+    }),
 };

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, Home, LayoutGrid, LogOut, ShoppingBag, UserRound } from "lucide-react";
+import { ChevronDown, ClipboardList, Home, LayoutDashboard, LayoutGrid, LogOut, Receipt, ShoppingBag, UserRound } from "lucide-react";
 
 import { useAuth } from "../../auth/AuthContext";
 import { useCarrito } from "../../features/carrito/useCarrito";
 import { useCajonCarrito } from "../../features/carrito/CajonCarrito";
-import { NOMBRE_ROL, puedeComprar } from "../../utils/roles";
+import { CLIENTE, NOMBRE_ROL, esAdministrador, puedeComprar, puedeGestionar } from "../../utils/roles";
 import Logo from "./Logo";
 import s from "./AppLayout.module.css";
 
@@ -14,6 +14,17 @@ const NAVEGACION = [
   { to: "/", texto: "Inicio", icono: Home, exacto: true },
   { to: "/productos", texto: "Catálogo", icono: LayoutGrid },
 ];
+
+/** Menú según el rol (el backend vuelve a verificar cada permiso). */
+function enlacesDe(usuario) {
+  const enlaces = [...NAVEGACION];
+  // El cliente ve "Mis pedidos" en la barra; el administrador, en su menú de usuario.
+  if (usuario?.rol === CLIENTE) enlaces.push({ to: "/pedidos", texto: "Mis pedidos", textoCorto: "Pedidos", icono: Receipt });
+  if (puedeGestionar(usuario)) {
+    enlaces.push({ to: "/panel", texto: esAdministrador(usuario) ? "Administración" : "Gestión", textoCorto: "Panel", icono: LayoutDashboard });
+  }
+  return enlaces;
+}
 
 export default function AppLayout() {
   const { usuario } = useAuth();
@@ -36,7 +47,7 @@ export default function AppLayout() {
           </Link>
 
           <nav className={s.nav} aria-label="Principal">
-            <Navegacion />
+            <Navegacion usuario={usuario} />
           </nav>
 
           <div className={s.acciones}>
@@ -66,24 +77,24 @@ export default function AppLayout() {
       </footer>
 
       <nav className={s.navMovil} aria-label="Principal (móvil)">
-        <Navegacion movil comprador={comprador} />
+        <Navegacion movil comprador={comprador} usuario={usuario} />
       </nav>
     </div>
   );
 }
 
-function Navegacion({ movil = false, comprador = false }) {
+function Navegacion({ movil = false, comprador = false, usuario }) {
   const { abrir } = useCajonCarrito();
   const grupo = movil ? "nav-movil" : "nav";
   return (
     <>
-      {NAVEGACION.map(({ to, texto, icono: Icono, exacto }) => (
+      {enlacesDe(usuario).map(({ to, texto, textoCorto, icono: Icono, exacto }) => (
         <NavLink key={to} to={to} end={exacto} className={({ isActive }) => `${s.enlace} ${isActive ? s.activo : ""}`}>
           {({ isActive }) => (
             <>
               {isActive && <motion.span layoutId={`${grupo}-indicador`} className={s.indicador} transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <Icono size={movil ? 20 : 17} aria-hidden className={s.iconoNav} />
-              <span>{texto}</span>
+              <span>{movil && textoCorto ? textoCorto : texto}</span>
             </>
           )}
         </NavLink>
@@ -205,6 +216,16 @@ function MenuUsuario() {
             <Link role="menuitem" to="/cuenta" className={s.menuItem}>
               <UserRound size={17} aria-hidden /> Mi cuenta
             </Link>
+            {puedeComprar(usuario) && (
+              <Link role="menuitem" to="/pedidos" className={s.menuItem}>
+                <Receipt size={17} aria-hidden /> Mis pedidos
+              </Link>
+            )}
+            {puedeGestionar(usuario) && (
+              <Link role="menuitem" to="/panel" className={s.menuItem}>
+                <ClipboardList size={17} aria-hidden /> {esAdministrador(usuario) ? "Panel de administración" : "Panel de gestión"}
+              </Link>
+            )}
             <button role="menuitem" type="button" className={s.menuItem} onClick={salir} disabled={saliendo}>
               <LogOut size={17} aria-hidden /> {saliendo ? "Cerrando sesión…" : "Cerrar sesión"}
             </button>

@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 
-import { ApiError, registrarManejadorSesion, solicitar, token } from "../api/client";
-import { describirVariante, formatoCOP, formatoFecha } from "../utils/format";
+import { ApiError, descargar, guardarArchivo, nombreDeArchivo, registrarManejadorSesion, solicitar, token } from "../api/client";
+import { pasoBonito } from "../features/panel/graficos/GraficoLinea";
+import { nombreEstado } from "../utils/estados";
+import { describirVariante, formatoCOP, formatoCOPCorto, formatoDia, formatoDiaCorto, formatoFecha, restarDias } from "../utils/format";
+import { cantidadMovimiento, codigo, dinero, urlImagen } from "../utils/validacion";
 import * as v from "../utils/validacion";
 import { tieneRol, puedeComprar } from "../utils/roles";
 import { API, error, servidor } from "./servidor";
@@ -83,6 +86,27 @@ describe("cliente HTTP", () => {
     expect(manejador).toHaveBeenCalledOnce();
   });
 
+  it("un 401 tardío de una sesión anterior no cierra la sesión vigente", async () => {
+    token.guardar("sesion-anterior");
+    const manejador = vi.fn();
+    registrarManejadorSesion(manejador);
+    let responder;
+    const pendiente = new Promise((r) => (responder = r));
+    servidor.use(
+      http.get(`${API}/carrito`, async () => {
+        await pendiente;
+        return error(401, "token_expirado", "Su sesión expiró.");
+      })
+    );
+    const solicitud = solicitar("/carrito").catch((x) => x);
+    // Mientras la solicitud viaja, el usuario cierra sesión e inicia otra.
+    token.guardar("sesion-nueva");
+    responder();
+    expect(await solicitud).toMatchObject({ status: 401 });
+    expect(token.obtener()).toBe("sesion-nueva");
+    expect(manejador).not.toHaveBeenCalled();
+  });
+
   it("un 401 del login no cierra la sesión ni redirige", async () => {
     const manejador = vi.fn();
     registrarManejadorSesion(manejador);
@@ -111,5 +135,129 @@ describe("cliente HTTP", () => {
     );
     const e = await solicitar("/auth/login", { metodo: "POST", cuerpo: {} }).catch((x) => x);
     expect(e.retryAfter).toBe(120);
+  });
+});
+
+describe("descargas protegidas (PDF)", () => {
+  it("lee el nombre del archivo de Content-Disposition sin rutas", () => {
+    expect(nombreDeArchivo('attachment; filename="fullbikers-ventas-2026-11-13-a-2026-12-12.pdf"', "x.pdf")).toBe(
+      "fullbikers-ventas-2026-11-13-a-2026-12-12.pdf"
+    );
+    expect(nombreDeArchivo("attachment; filename*=UTF-8''informe%20%C3%BAnico.pdf", "x.pdf")).toBe("informe único.pdf");
+    expect(nombreDeArchivo('attachment; filename="../../etc/passwd"', "x.pdf")).toBe("passwd");
+    expect(nombreDeArchivo(null, "fullbikers-ventas.pdf")).toBe("fullbikers-ventas.pdf");
+  });
+
+  it("descarga el PDF con el token y el nombre del servidor", async () => {
+    token.guardar("jwt-pdf");
+    servidor.use(
+      http.get(`${API}/reportes/ventas/pdf`, ({ request }) => {
+        expect(request.headers.get("Authorization")).toBe("Bearer jwt-pdf");
+        expect(new URL(request.url).searchParams.get("desde")).toBe("2026-12-01");
+        return new HttpResponse("%PDF-1.3 contenido", {
+          headers: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="fullbikers-ventas-2026-12-01-a-2026-12-12.pdf"' },
+        });
+      })
+    );
+    const { blob, nombre } = await descargar("/reportes/ventas/pdf", { parametros: { desde: "2026-12-01" }, nombre: "fullbikers-ventas.pdf" });
+    expect(nombre).toBe("fullbikers-ventas-2026-12-01-a-2026-12-12.pdf");
+    expect(await blob.text()).toContain("%PDF");
+  });
+
+  it("un error JSON de la API llega como ApiError, no como archivo", async () => {
+    token.guardar("jwt-pdf");
+    servidor.use(http.get(`${API}/reportes/xx/pdf`, () => error(400, "parametro_invalido", "El tipo de informe debe ser uno de: pedidos, ventas, inventario.")));
+    await expect(descargar("/reportes/xx/pdf")).rejects.toMatchObject({ status: 400, codigo: "parametro_invalido" });
+  });
+
+  it("rechaza una respuesta 200 que no es PDF", async () => {
+    servidor.use(http.get(`${API}/reportes/ventas/pdf`, () => HttpResponse.text("<html>proxy</html>", { headers: { "Content-Type": "text/html" } })));
+    await expect(descargar("/reportes/ventas/pdf")).rejects.toMatchObject({ codigo: "respuesta_inesperada" });
+  });
+
+  it("guardarArchivo crea el enlace de descarga y revoca la URL temporal", () => {
+    vi.useFakeTimers();
+    const crear = vi.fn(() => "blob:fullbikers/1");
+    const revocar = vi.fn();
+    const original = { crear: URL.createObjectURL, revocar: URL.revokeObjectURL };
+    URL.createObjectURL = crear;
+    URL.revokeObjectURL = revocar;
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () {
+      expect(this.download).toBe("informe.pdf");
+      expect(this.href).toBe("blob:fullbikers/1");
+    });
+    try {
+      guardarArchivo(new Blob(["%PDF"]), "informe.pdf");
+      expect(clic).toHaveBeenCalledTimes(1);
+      expect(revocar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(revocar).toHaveBeenCalledWith("blob:fullbikers/1");
+      expect(document.querySelector("a[download]")).toBeNull();
+    } finally {
+      clic.mockRestore();
+      URL.createObjectURL = original.crear;
+      URL.revokeObjectURL = original.revocar;
+      vi.useRealTimers();
+    }
+  });
+
+  it("los mensajes de respaldo cubren los códigos HTTP sin cuerpo JSON", async () => {
+    for (const status of [400, 403, 404, 409, 422, 429, 500, 502, 503]) {
+      servidor.use(http.get(`${API}/algo`, () => new HttpResponse("", { status })));
+      const e = await solicitar("/algo").catch((err) => err);
+      expect(e).toBeInstanceOf(ApiError);
+      expect(e.status).toBe(status);
+      expect(e.message.length).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("validaciones del panel (mismas reglas del backend)", () => {
+  it("referencia y SKU en mayúsculas sin espacios", () => {
+    expect(codigo("cas-int-001", "La referencia", 50)).toBeNull();
+    expect(codigo("CAS 001", "La referencia", 50)).toMatch(/sin espacios/);
+    expect(codigo("", "El SKU", 60)).toMatch(/obligatoria/);
+  });
+  it("precio con máximo dos decimales", () => {
+    expect(dinero("129900")).toBeNull();
+    expect(dinero("129900,5")).toBeNull();
+    expect(dinero("12.345")).toMatch(/dos decimales/);
+    expect(dinero("-1")).toMatch(/positivo/);
+  });
+  it("cantidad de movimiento: entrada/salida positivas; ajuste con signo y distinto de 0", () => {
+    expect(cantidadMovimiento("5", "entrada")).toBeNull();
+    expect(cantidadMovimiento("0", "salida")).toMatch(/entre 1/);
+    expect(cantidadMovimiento("-3", "entrada")).toMatch(/entre 1/);
+    expect(cantidadMovimiento("-3", "ajuste")).toBeNull();
+    expect(cantidadMovimiento("0", "ajuste")).toMatch(/no puede ser 0/);
+    expect(cantidadMovimiento("2.5", "entrada")).toMatch(/entero/);
+  });
+  it("imagen: solo URL http(s)", () => {
+    expect(urlImagen("")).toBeNull();
+    expect(urlImagen("https://cdn.ejemplo.com/casco.webp")).toBeNull();
+    expect(urlImagen("javascript:alert(1)")).toMatch(/http/);
+    expect(urlImagen("ftp://ejemplo.com/a.png")).toMatch(/http/);
+  });
+});
+
+describe("formatos y escalas del panel", () => {
+  it("pesos abreviados para ejes", () => {
+    expect(formatoCOPCorto(1250000)).toMatch(/^\$1,3 M$/);
+    expect(formatoCOPCorto(85000)).toBe("$85 mil");
+    expect(formatoCOPCorto(0)).toBe("$0");
+  });
+  it("días del calendario sin desplazamiento por zona horaria", () => {
+    expect(formatoDia("2026-12-01")).toBe("1 de dic de 2026");
+    expect(formatoDiaCorto("2026-11-13")).toMatch(/13 nov/);
+    expect(restarDias("2026-03-01", 1)).toBe("2026-02-28");
+  });
+  it("escala del eje Y con pasos legibles", () => {
+    expect(pasoBonito(130000 / 4)).toBe(50000);
+    expect(pasoBonito(0)).toBe(1);
+    expect(pasoBonito(7)).toBe(10);
+  });
+  it("estados de pedido con nombre legible", () => {
+    expect(nombreEstado("en_preparacion")).toBe("En preparación");
+    expect(nombreEstado("otro")).toBe("otro");
   });
 });

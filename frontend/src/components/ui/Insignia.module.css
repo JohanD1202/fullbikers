@@ -1,0 +1,29 @@
+.insignia {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.65rem;
+  border-radius: var(--r-control);
+  background: var(--neblina-2);
+  color: var(--asfalto-2);
+  font-size: var(--t-xs);
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.info {
+  background: var(--info-suave);
+  color: var(--info);
+}
+.aviso {
+  background: var(--aviso-suave);
+  color: var(--aviso);
+}
+.exito {
+  background: var(--exito-suave);
+  color: var(--exito);
+}
+.peligro {
+  background: var(--peligro-suave);
+  color: var(--peligro);
+}

@@ -65,6 +65,76 @@ export function validarDireccion(v) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Administración (services/admin_catalogo_service.py, services/validacion.py)
+// ---------------------------------------------------------------------------
+
+const PATRON_CODIGO = /^[A-Z0-9][A-Z0-9._/-]*$/;
+const DINERO_MAXIMO = 999999999999.99;
+export const STOCK_MAXIMO = 1_000_000;
+
+/** Referencia o SKU: se guarda en MAYÚSCULAS; letras, números y . _ / - sin espacios. */
+export function codigo(valor, etiqueta, maximo, obligatorio = true) {
+  const limpio = String(valor ?? "").trim().toUpperCase();
+  if (!limpio) return obligatorio ? `${etiqueta} es obligatoria.` : null;
+  if (limpio.length > maximo) return `${etiqueta} admite como máximo ${maximo} caracteres.`;
+  if (!PATRON_CODIGO.test(limpio)) return `${etiqueta} solo admite letras, números y . _ / - (sin espacios).`;
+  return null;
+}
+
+/** Precio: decimal >= 0 con máximo dos decimales (se envía como cadena "120000.50"). */
+export function dinero(valor, etiqueta = "El precio") {
+  const limpio = String(valor ?? "").trim().replace(",", ".");
+  if (!limpio) return `${etiqueta} es obligatorio.`;
+  if (!/^\d+(\.\d{1,2})?$/.test(limpio)) return `${etiqueta} debe ser un número positivo con máximo dos decimales.`;
+  if (Number(limpio) > DINERO_MAXIMO) return `${etiqueta} es demasiado alto.`;
+  return null;
+}
+
+/** Normaliza el precio escrito por el usuario a la cadena decimal de la API. */
+export function normalizarDinero(valor) {
+  return String(valor ?? "").trim().replace(",", ".");
+}
+
+/** Entero dentro de un rango (los campos numéricos llegan como texto del formulario). */
+export function entero(valor, etiqueta, minimo, maximo, obligatorio = false) {
+  const limpio = String(valor ?? "").trim();
+  if (!limpio) return obligatorio ? `${etiqueta} es obligatorio.` : null;
+  if (!/^-?\d+$/.test(limpio)) return `${etiqueta} debe ser un número entero.`;
+  const n = Number(limpio);
+  if (n < minimo || n > maximo) return `${etiqueta} debe estar entre ${minimo} y ${maximo.toLocaleString("es-CO")}.`;
+  return null;
+}
+
+/** URL de imagen: http(s), sin espacios, máximo 500 caracteres. Opcional. */
+export function urlImagen(valor) {
+  const limpio = String(valor ?? "").trim();
+  if (!limpio) return null;
+  if (limpio.length > 500) return "La URL admite como máximo 500 caracteres.";
+  try {
+    const url = new URL(limpio);
+    if ((url.protocol === "http:" || url.protocol === "https:") && url.host && !/\s/.test(limpio)) return null;
+  } catch {
+    // Se informa abajo.
+  }
+  return "La imagen debe ser una URL que empiece por http:// o https://.";
+}
+
+/** Cantidad de un movimiento de inventario (API.md §12). */
+export function cantidadMovimiento(valor, tipo) {
+  const limpio = String(valor ?? "").trim();
+  if (!limpio) return "La cantidad es obligatoria.";
+  if (!/^-?\d+$/.test(limpio)) return "La cantidad debe ser un número entero.";
+  const n = Number(limpio);
+  if (tipo === "ajuste") {
+    if (n === 0) return "El ajuste no puede ser 0. Use un número positivo para sumar o negativo para restar.";
+    if (Math.abs(n) > STOCK_MAXIMO) return `El ajuste debe estar entre -${STOCK_MAXIMO.toLocaleString("es-CO")} y ${STOCK_MAXIMO.toLocaleString("es-CO")}.`;
+    return null;
+  }
+  if (n < 1 || n > STOCK_MAXIMO) return `La cantidad debe estar entre 1 y ${STOCK_MAXIMO.toLocaleString("es-CO")}.`;
+  return null;
+}
+
 /** Quita las entradas sin error. */
 export function soloErrores(errores) {
   return Object.fromEntries(Object.entries(errores).filter(([, m]) => m));

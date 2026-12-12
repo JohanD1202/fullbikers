@@ -199,7 +199,9 @@ describe("pedido", () => {
     )
     const u = userEvent.setup();
     renderApp("/pedido");
-    await u.click(await screen.findByRole("button", { name: "Revisar pedido" }));
+    // Esperar a que carguen las direcciones (la principal queda preseleccionada).
+    expect(await screen.findByRole("radio", { name: /Calle 26 # 30-15/ })).toHaveAttribute("aria-checked", "true");
+    await u.click(screen.getByRole("button", { name: "Revisar pedido" }));
     await u.click(await screen.findByRole("button", { name: /Confirmar pedido por/ }));
     await waitFor(() => expect(ubicacionActual.pathname).toBe("/carrito"));
   });

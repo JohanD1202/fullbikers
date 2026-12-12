@@ -1,8 +1,9 @@
-// Detalle de un pedido propio y su estado actual (RF-19, API.md §9).
-import { useLocation, useParams } from "react-router";
+// Detalle de un pedido propio y su estado actual (RF-19, RF-21, API.md §9).
+// Solo consulta: el cliente no cancela pedidos (alcance aprobado).
+import { Link, useLocation, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { Check, PackageSearch, ServerCrash, XCircle } from "lucide-react";
+import { ArrowLeft, Check, PackageSearch, ServerCrash, XCircle } from "lucide-react";
 
 import { pedidosApi } from "../api/endpoints";
 import ImagenProducto from "../components/ui/ImagenProducto";
@@ -39,7 +40,7 @@ export default function PedidoPage() {
   if (!idValido || error?.status === 404) {
     return (
       <div className="contenedor">
-        <EstadoVacio icono={PackageSearch} titulo="No encontramos este pedido" accion={<Boton to="/">Ir al inicio</Boton>}>
+        <EstadoVacio icono={PackageSearch} titulo="No encontramos este pedido" accion={<Boton to="/pedidos">Ver mis pedidos</Boton>}>
           Revisa el número del pedido. Solo puedes consultar pedidos de tu cuenta.
         </EstadoVacio>
       </div>
@@ -66,6 +67,11 @@ export default function PedidoPage() {
       <header className={`${s.cabecera} ${recien ? s.celebracion : ""}`}>
         {recien && <LineaVial className={s.via} grosor={16} demora={0.1} />}
         <div className={s.cabeceraTexto}>
+          {!recien && (
+            <Link to="/pedidos" className={s.volver}>
+              <ArrowLeft size={16} aria-hidden /> Mis pedidos
+            </Link>
+          )}
           <p className={s.fecha}>{formatoFecha(pedido.fecha)}</p>
           <h1 className={s.titulo}>{recien ? `¡Listo! Registramos tu pedido #${pedido.id_pedido}` : `Pedido #${pedido.id_pedido}`}</h1>
           {recien && <p className={s.lema}>Nuestro equipo lo verificará y te contactará para coordinar la entrega.</p>}
@@ -154,9 +160,14 @@ export default function PedidoPage() {
             </div>
           </dl>
           <p className={s.tenue}>Precios del momento de la compra.</p>
-          <Boton variante="secundario" to="/productos">
-            Seguir comprando
-          </Boton>
+          <div className={s.botones}>
+            <Boton variante="secundario" to="/productos">
+              Seguir comprando
+            </Boton>
+            <Boton variante="fantasma" to="/pedidos">
+              Ver mis pedidos
+            </Boton>
+          </div>
         </section>
       </div>
     </div>

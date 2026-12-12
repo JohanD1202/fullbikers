@@ -40,7 +40,11 @@ export default function Modal({ abierto, alCerrar, titulo, children, pie, lado =
       }
     };
     document.addEventListener("keydown", alTeclear);
-    const temporizador = window.setTimeout(() => panel.current?.focus(), 30);
+    // Enfoca la ventana solo si el foco no está ya dentro (un campo con
+    // autoFocus o en el que el usuario empezó a escribir no pierde el foco).
+    const temporizador = window.setTimeout(() => {
+      if (panel.current && !panel.current.contains(document.activeElement)) panel.current.focus();
+    }, 30);
     return () => {
       document.body.style.overflow = overflow;
       document.removeEventListener("keydown", alTeclear);

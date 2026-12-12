@@ -13,6 +13,14 @@ export function tieneRol(usuario, ...roles) {
 /** Perfil editable, direcciones, carrito y pedidos: cliente y administrador. */
 export const puedeComprar = (usuario) => tieneRol(usuario, CLIENTE);
 
+/** Bandeja de pedidos e inventario (entradas y salidas): empleado y administrador. */
+export const puedeGestionar = (usuario) => tieneRol(usuario, EMPLEADO);
+
+/** Catálogo, categorías, usuarios, ajustes de inventario, estadísticas y reportes. */
+export const esAdministrador = (usuario) => usuario?.rol === ADMINISTRADOR;
+
+export const ROLES = [CLIENTE, EMPLEADO, ADMINISTRADOR];
+
 export const NOMBRE_ROL = {
   [CLIENTE]: "Cliente",
   [EMPLEADO]: "Empleado",
