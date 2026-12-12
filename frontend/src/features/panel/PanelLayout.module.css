@@ -1,0 +1,106 @@
+.panel {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: var(--e-6);
+  align-items: start;
+  padding-top: var(--e-6);
+}
+.lateral {
+  position: sticky;
+  top: calc(var(--alto-header) + var(--e-4));
+  display: grid;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border-radius: var(--r-superficie);
+  background: var(--papel);
+  box-shadow: var(--sombra-suave);
+}
+.marca {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  padding: 0 var(--e-2);
+  color: var(--cordillera);
+  font-weight: 750;
+  font-variation-settings: "wdth" 115;
+}
+.grupo + .grupo {
+  margin-top: var(--e-3);
+}
+.nombreGrupo {
+  padding: 0 var(--e-2) var(--e-1);
+  color: var(--musgo);
+  font-size: var(--t-xs);
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.lista {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.enlace {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  padding: 0.55rem var(--e-3);
+  border-radius: 12px;
+  color: var(--asfalto-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+.enlace:hover {
+  background: var(--neblina);
+  color: var(--cordillera);
+}
+.activo,
+.activo:hover {
+  background: var(--cordillera);
+  color: var(--papel);
+}
+.activo svg {
+  color: var(--linea);
+}
+.contenido {
+  min-width: 0;
+}
+
+/* Tableta y móvil: el menú pasa a una fila desplazable sobre el contenido */
+@media (max-width: 980px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--e-4);
+    padding-top: var(--e-4);
+  }
+  .lateral {
+    position: static;
+    padding: var(--e-2);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .marca,
+  .nombreGrupo {
+    display: none;
+  }
+  .lateral nav {
+    display: flex;
+    gap: 2px;
+    width: max-content;
+  }
+  .grupo + .grupo {
+    margin-top: 0;
+  }
+  .lista {
+    display: flex;
+    gap: 2px;
+  }
+  .enlace {
+    white-space: nowrap;
+    border-radius: var(--r-control);
+  }
+}

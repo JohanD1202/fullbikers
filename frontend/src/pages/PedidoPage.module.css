@@ -202,3 +202,27 @@
     padding: var(--e-5);
   }
 }
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  justify-self: start;
+  color: var(--cordillera);
+  font-size: var(--t-sm);
+  font-weight: 650;
+  text-decoration: none;
+}
+.volver:hover {
+  text-decoration: underline;
+}
+.subtitulo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}

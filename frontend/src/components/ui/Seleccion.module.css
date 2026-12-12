@@ -1,0 +1,65 @@
+.campo {
+  display: grid;
+  gap: var(--e-1);
+}
+.marco {
+  position: relative;
+}
+.control {
+  width: 100%;
+  padding: 1.45rem 2.6rem 0.55rem 1rem;
+  border: 1.5px solid var(--neblina-2);
+  border-radius: var(--r-campo);
+  background: var(--papel);
+  font-size: var(--t-base);
+  appearance: none;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.25s var(--curva);
+}
+.control:hover {
+  border-color: color-mix(in srgb, var(--musgo) 45%, transparent);
+}
+.control:focus {
+  outline: none;
+  border-color: var(--cordillera);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--cordillera) 14%, transparent);
+}
+.control:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.etiqueta {
+  position: absolute;
+  left: 1rem;
+  top: 1.05rem;
+  color: var(--cordillera);
+  pointer-events: none;
+  transform: translateY(-0.62rem) scale(0.78);
+  transform-origin: left top;
+}
+.flecha {
+  position: absolute;
+  right: 0.9rem;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--musgo);
+  pointer-events: none;
+}
+.conError .control {
+  border-color: var(--peligro);
+}
+.conError .etiqueta {
+  color: var(--peligro);
+}
+.pie {
+  min-height: 1.1rem;
+  padding-inline: 0.35rem;
+  font-size: var(--t-xs);
+}
+.error {
+  color: var(--peligro);
+  font-weight: 550;
+}
+.ayuda {
+  color: var(--musgo);
+}

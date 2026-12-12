@@ -3,10 +3,16 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 
-export const API = "http://127.0.0.1:5000/api";
+import { API_URL } from "../api/client";
+
+// Misma URL base que usa la aplicación (VITE_API_URL o la de desarrollo): MSW
+// intercepta todas las solicitudes y las no previstas fallan la prueba, así
+// que ninguna prueba contacta un backend real aunque .env.local apunte a Render.
+export const API = API_URL;
 
 export const cliente = { id_usuario: 7, nombre: "Ana", apellido: "Pérez", correo: "ana@ejemplo.com", telefono: null, rol: "cliente" };
 export const empleado = { ...cliente, id_usuario: 8, nombre: "Eva", correo: "eva@ejemplo.com", rol: "empleado" };
+export const administrador = { ...cliente, id_usuario: 3, nombre: "Adrián", apellido: "Ríos", correo: "admin@ejemplo.com", rol: "administrador" };
 
 export const categorias = [
   { id_categoria: 1, nombre: "Cascos", descripcion: "Cascos integrales", activo: true },

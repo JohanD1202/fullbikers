@@ -24,6 +24,14 @@
   --aviso-suave: #fdf0d2;
   --exito: #1c7a4c;
   --exito-suave: #dcf1e5;
+  --info: #1d5a7a;
+  --info-suave: #dceaf2;
+
+  /* Marcas de datos de los gráficos (una serie por gráfico). Validado con el
+     verificador de paletas: banda de luminosidad, croma y contraste >= 3:1 sobre
+     --papel. Distinto de --exito, que se reserva para estados. */
+  --dato: #1f8a6e;
+  --dato-suave: #d3ece4;
 
   /* Tipografía: Archivo variable; el eje de anchura da carácter a los titulares */
   --fuente: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;

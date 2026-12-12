@@ -1,0 +1,56 @@
+.interruptor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-3);
+  margin: var(--e-2) 0;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.interruptor input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.pista {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.8rem;
+  height: 1.6rem;
+  border-radius: var(--r-control);
+  background: var(--neblina-2);
+  transition: background-color 0.25s;
+}
+.pista::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(1.6rem - 6px);
+  height: calc(1.6rem - 6px);
+  border-radius: 50%;
+  background: var(--papel);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.3s var(--curva);
+}
+.interruptor input:checked + .pista {
+  background: var(--cordillera);
+}
+.interruptor input:checked + .pista::after {
+  transform: translateX(1.2rem);
+}
+.interruptor input:focus-visible + .pista {
+  outline: 3px solid var(--linea);
+  outline-offset: 2px;
+}
+.interruptor input:disabled + .pista {
+  opacity: 0.5;
+}
+.ayuda {
+  display: block;
+  color: var(--musgo);
+  font-weight: 450;
+  font-size: var(--t-xs);
+}

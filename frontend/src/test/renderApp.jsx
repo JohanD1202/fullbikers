@@ -13,9 +13,15 @@ function Espia() {
   return null;
 }
 
-/** Monta la aplicación completa en `ruta`; con `sesion` simula un token guardado. */
+let montajes = 0;
+
+/**
+ * Monta la aplicación completa en `ruta`; con `sesion` simula un token guardado.
+ * Cada montaje usa un token distinto: una solicitud que siga en curso de una
+ * prueba anterior no puede cerrar la sesión de la prueba actual.
+ */
 export function renderApp(ruta = "/", { sesion = true } = {}) {
-  if (sesion) token.guardar("token-de-prueba");
+  if (sesion) token.guardar(`token-de-prueba-${++montajes}`);
   const clienteQuery = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={clienteQuery}>
