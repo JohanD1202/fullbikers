@@ -2,17 +2,16 @@
 // correo (API.md §14).
 // - Descarga: fetch autenticado -> Blob -> <a download> con el nombre que
 //   envía el servidor (Content-Disposition); la URL temporal se revoca.
-// - Correo: lo envía el backend con Resend (POST /reportes/enviar). React
-//   nunca llama a Resend ni conoce sus claves.
+// - Correo: lo envía el backend con Resend (POST /reportes/enviar) siempre al
+//   destinatario configurado en el servidor (MAIL_TO), que aquí solo se
+//   muestra. React nunca llama a Resend ni conoce sus claves.
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ClipboardList, Download, Mail, Package, TrendingUp } from "lucide-react";
 
 import { guardarArchivo } from "../../api/client";
 import { reportesApi } from "../../api/endpoints";
-import { useAuth } from "../../auth/AuthContext";
 import Boton from "../../components/ui/Boton";
-import Campo from "../../components/ui/Campo";
 import Esqueleto from "../../components/ui/Esqueleto";
 import Modal from "../../components/ui/Modal";
 import { useAvisos } from "../../components/ui/Avisos";
@@ -21,7 +20,6 @@ import FiltroPeriodo, { useRangoUrl } from "../../features/panel/FiltroPeriodo";
 import useFiltrosUrl from "../../features/panel/useFiltrosUrl";
 import { NOMBRE_ESTADO } from "../../utils/estados";
 import { formatoCOP, formatoDia, formatoEntero } from "../../utils/format";
-import { correo } from "../../utils/validacion";
 import { textoRango } from "./DashboardPage";
 import s from "../../features/panel/Panel.module.css";
 import r from "./ReportesPage.module.css";
@@ -37,7 +35,7 @@ export const MOTIVOS_CORREO = {
   configuracion_remitente:
     "El remitente del servidor no está autorizado en el servicio de correo (dominio sin verificar). Mientras tanto solo puede enviarse al correo del dueño de la cuenta de Resend.",
   limite_de_envios: "Se alcanzó el límite de envíos del servicio de correo. Intenta más tarde.",
-  solicitud_rechazada: "El servicio de correo rechazó el envío. Revisa el destinatario e intenta de nuevo.",
+  solicitud_rechazada: "El servicio de correo rechazó el envío. Revisa la configuración del correo en el servidor o descarga el PDF.",
   servicio_no_disponible: "El servicio de correo no respondió a tiempo. Intenta de nuevo en unos minutos.",
 };
 
@@ -276,31 +274,28 @@ function Tabla({ titulo, columnas, filas, vacio }) {
 }
 
 function EnviarCorreoModal({ tipo, rango, alCerrar, alEnviar }) {
-  const { usuario } = useAuth();
-  const [destinatario, setDestinatario] = useState("");
-  const [errorCampo, setErrorCampo] = useState(null);
   const [errorGeneral, setErrorGeneral] = useState(null);
+  const destino = useQuery({ queryKey: ["reportes", "correo-destino"], queryFn: reportesApi.correoDestino, staleTime: 5 * 60_000 });
 
   const envio = useMutation({
-    mutationFn: () => reportesApi.enviar({ tipo, ...rango, destinatario: destinatario.trim().toLowerCase() || undefined }),
+    mutationFn: () => reportesApi.enviar({ tipo, ...rango }),
     onSuccess: (resultado) => alEnviar(resultado),
-    onError: (e) => {
-      if (e.campos?.destinatario) setErrorCampo(e.campos.destinatario);
-      else setErrorGeneral(mensajeErrorCorreo(e));
-    },
+    onError: (e) => setErrorGeneral(mensajeErrorCorreo(e)),
   });
 
+  const configurado = destino.data?.configurado === true && Boolean(destino.data?.destinatario);
   const enviar = (e) => {
     e.preventDefault();
     setErrorGeneral(null);
-    if (envio.isPending) return;
-    const error = destinatario.trim() ? correo(destinatario) : null;
-    setErrorCampo(error);
-    if (error) return;
+    if (envio.isPending || !configurado) return;
     envio.mutate();
   };
   const cerrar = () => !envio.isPending && alCerrar();
-  const para = destinatario.trim().toLowerCase() || usuario?.correo;
+
+  let para;
+  if (destino.isPending) para = <Esqueleto ancho="14rem" />;
+  else if (destino.isError) para = "No se pudo consultar el destinatario.";
+  else para = destino.data?.destinatario ?? "No configurado";
 
   return (
     <Modal abierto alCerrar={cerrar} titulo="Enviar informe por correo">
@@ -310,18 +305,16 @@ function EnviarCorreoModal({ tipo, rango, alCerrar, alEnviar }) {
             <AlertTriangle size={18} aria-hidden /> {errorGeneral}
           </div>
         )}
-        <Campo
-          etiqueta="Destinatario (opcional)"
-          type="email"
-          maxLength={254}
-          value={destinatario}
-          onChange={(e) => {
-            setDestinatario(e.target.value);
-            setErrorCampo(null);
-          }}
-          error={errorCampo}
-          ayuda="Si lo dejas vacío, se envía a tu correo."
-        />
+        {destino.isSuccess && !configurado && (
+          <div className={s.alerta} role="alert">
+            <AlertTriangle size={18} aria-hidden /> {mensajeErrorCorreo({ codigo: "correo_no_configurado" })}
+          </div>
+        )}
+        {destino.isError && (
+          <div className={s.alerta} role="alert">
+            <AlertTriangle size={18} aria-hidden /> {destino.error.message}
+          </div>
+        )}
         <dl className={s.datos} style={{ margin: "var(--e-2) 0" }}>
           <Fila titulo="Informe" valor={TIPOS_REPORTE[tipo].titulo} />
           <Fila
@@ -330,12 +323,14 @@ function EnviarCorreoModal({ tipo, rango, alCerrar, alEnviar }) {
           />
           <Fila titulo="Se enviará a" valor={para} />
         </dl>
-        <p className={s.tenue}>El servidor genera el PDF y lo envía como adjunto. Puede tardar unos segundos.</p>
+        <p className={s.tenue}>
+          El destinatario lo define el servidor y no se puede cambiar desde aquí. El servidor genera el PDF y lo envía como adjunto; puede tardar unos segundos.
+        </p>
         <div className={s.botones}>
           <Boton variante="fantasma" type="button" onClick={cerrar} disabled={envio.isPending}>
             Cancelar
           </Boton>
-          <Boton type="submit" icono={Mail} cargando={envio.isPending}>
+          <Boton type="submit" icono={Mail} cargando={envio.isPending} disabled={!configurado}>
             Enviar informe
           </Boton>
         </div>

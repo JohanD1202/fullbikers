@@ -56,7 +56,13 @@ class CorreoNoEnviadoError(ApiError):
 
 
 def esta_configurado():
-    return bool(current_app.config.get("RESEND_API_KEY") and current_app.config.get("MAIL_FROM"))
+    config = current_app.config
+    return bool(config.get("RESEND_API_KEY") and config.get("MAIL_FROM") and config.get("MAIL_TO"))
+
+
+def destinatario_informes():
+    """Destinatario fijo de los informes (MAIL_TO), o None si no está configurado."""
+    return current_app.config.get("MAIL_TO") or None
 
 
 def _carga_util(remitente, destinatarios, asunto, cuerpo, adjuntos):

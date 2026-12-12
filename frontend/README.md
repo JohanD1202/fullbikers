@@ -20,7 +20,7 @@ Vista de la aplicación FullBikers. Consume la API Flask del directorio `backend
 | **Categorías**: crear, editar, activar y desactivar con confirmación | RF-25 | `/admin/categorias*` | Implementado y probado |
 | **Usuarios**: listado con filtros, crear empleados, cambiar el rol, desactivar y reactivar. Sin acciones sobre la propia cuenta | — | `/admin/usuarios*` | Implementado y probado |
 | **Resumen** (estadísticas): indicadores y gráficos con los 8 endpoints de estadísticas | RF-35 | `/reportes/*` | Implementado y probado |
-| **Reportes PDF**: vista previa, descarga y envío por correo a través del backend | RF-35 | `/reportes/{tipo}/pdf`, `/reportes/enviar` | Implementado y probado. El envío real depende de configurar Resend (§8) |
+| **Reportes PDF**: vista previa, descarga y envío por correo a través del backend | RF-35 | `/reportes/{tipo}/pdf`, `/reportes/correo-destino`, `/reportes/enviar` | Implementado y probado. El envío real depende de configurar Resend (§8) |
 
 «Probado» quiere decir que hay pruebas automatizadas con la API simulada (MSW) y que el flujo se verificó también contra el backend local con una base de datos PostgreSQL aislada (§7).
 
@@ -124,7 +124,7 @@ El proyecto no tiene ESLint ni TypeScript configurados. La verificación consist
   2. Toma el nombre del archivo de `Content-Disposition`, sin rutas.
   3. `guardarArchivo()` crea el enlace de descarga y revoca la URL temporal.
   4. Un error en JSON o una respuesta que no es PDF se informan como error, sin descargar nada.
-- **Correo.** Se usa `POST /reportes/enviar`. El destinatario es opcional (por defecto, el correo del administrador) y se valida antes de enviar. `correo_no_configurado` (503) y `correo_no_enviado` (502) se explican según `detalles.motivo`.
+- **Correo.** Se usa `POST /reportes/enviar`, sin destinatario: el backend envía siempre al correo configurado en `MAIL_TO`. El modal lo muestra en solo lectura (`GET /reportes/correo-destino`) y desactiva el envío si el servidor no lo tiene configurado; no hay campos para editar, añadir ni elegir destinatarios. `correo_no_configurado` (503) y `correo_no_enviado` (502) se explican según `detalles.motivo`.
 
 ### Las 14 consultas adicionales
 

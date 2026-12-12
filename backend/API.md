@@ -50,7 +50,7 @@ Todos los endpoints de este documento están **implementados** (entrega final, R
 | 409 | `transicion_no_permitida` | Cambio de estado de pedido no válido; `detalles.estado_actual` y `detalles.transiciones_permitidas`. | Recargar el pedido. |
 | 409 | `operacion_sobre_si_mismo` | El administrador intenta cambiar su propio rol o desactivarse. | Mostrar `mensaje`. |
 | 502 | `correo_no_enviado` | Resend rechazó el correo o no respondió a tiempo. `detalles.motivo`: `configuracion_remitente`, `limite_de_envios`, `solicitud_rechazada` o `servicio_no_disponible`. | Reintentar más tarde u ofrecer la descarga del PDF. |
-| 503 | `correo_no_configurado` | Faltan `RESEND_API_KEY` o `MAIL_FROM` en el servidor. | Ofrecer la descarga del PDF. |
+| 503 | `correo_no_configurado` | Faltan `RESEND_API_KEY`, `MAIL_FROM` o `MAIL_TO` en el servidor. | Ofrecer la descarga del PDF. |
 | 429 | `demasiadas_solicitudes` | 5 intentos de login fallidos en 15 min (mismo correo e IP). Cabecera `Retry-After` en segundos. | Mostrar `mensaje`; deshabilitar el botón un tiempo. |
 | 500 | `error_interno` | Error inesperado. Sin detalles técnicos. | Mensaje genérico. |
 | 503 | `base_de_datos_no_disponible` | PostgreSQL no configurado o no responde. | Mensaje genérico; reintentar. |
@@ -683,19 +683,26 @@ const r = await fetch(`${API}/reportes/ventas/pdf?desde=2026-12-01&hasta=2026-12
 const url = URL.createObjectURL(await r.blob());   // luego <a download> y URL.revokeObjectURL
 ```
 
+### `GET /api/reportes/correo-destino` — Destinatario de los informes (solo lectura)
+
+```json
+200 {"destinatario": "informes@ejemplo.com", "configurado": true}
+```
+`destinatario`: valor de `MAIL_TO` (o `null`). `configurado`: `true` solo si existen `RESEND_API_KEY`, `MAIL_FROM` y `MAIL_TO`. El frontend lo muestra antes de confirmar el envío; no puede cambiarse por la API.
+
 ### `POST /api/reportes/enviar` — Enviar un informe PDF por correo
 
 ```json
-{"tipo": "inventario", "desde": "2026-12-01", "hasta": "2026-12-12", "destinatario": "gerencia@ejemplo.com"}
+{"tipo": "inventario", "desde": "2026-12-01", "hasta": "2026-12-12"}
 ```
-`tipo` obligatorio; `desde`/`hasta` opcionales (mismas reglas); `destinatario` opcional (por defecto, el correo del administrador autenticado; se normaliza a minúsculas). Genera el mismo PDF y lo envía como adjunto (Base64) mediante la **API HTTP de Resend** (HTTPS, compatible con el plan gratuito de Render).
+`tipo` obligatorio; `desde`/`hasta` opcionales (mismas reglas). El informe se envía **siempre al destinatario configurado en `MAIL_TO`**; si el cuerpo incluye `destinatario` (aceptado por compatibilidad), se ignora. Genera el mismo PDF y lo envía como adjunto (Base64) mediante la **API HTTP de Resend** (HTTPS, compatible con el plan gratuito de Render).
 
 ```json
-200 {"enviado": true, "destinatario": "gerencia@ejemplo.com", "tipo": "inventario",
+200 {"enviado": true, "destinatario": "informes@ejemplo.com", "tipo": "inventario",
      "archivo": "fullbikers-inventario-2026-12-01-a-2026-12-12.pdf",
      "rango": {"desde": "2026-12-01", "hasta": "2026-12-12"}}
 ```
-Errores: `400 validacion` (`tipo`, `destinatario` con formato inválido o > 254 caracteres), `400 parametro_invalido` (fechas), `503 correo_no_configurado`, `502 correo_no_enviado` (con `detalles.motivo`). Configuración: `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_TIMEOUT` (backend/README.md §5 y §5.1).
+Errores: `400 validacion` (`tipo`), `400 campo_no_permitido`, `400 parametro_invalido` (fechas), `503 correo_no_configurado` (falta `RESEND_API_KEY`, `MAIL_FROM` o `MAIL_TO`; no se genera el PDF), `502 correo_no_enviado` (con `detalles.motivo`). Configuración: `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_TO`, `MAIL_TIMEOUT` (backend/README.md §5 y §5.1).
 
 ## 15. Administración de usuarios — Implementado
 

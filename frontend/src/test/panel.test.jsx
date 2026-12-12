@@ -67,6 +67,8 @@ const rango = { desde: "2026-11-13", hasta: "2026-12-12" };
 const ceroPorEstado = ["pendiente", "confirmado", "en_preparacion", "enviado", "entregado", "cancelado"].map((estado) => ({ estado, cantidad: 0, total: "0.00" }));
 
 /** Las 8 estadísticas sin registros (la API devuelve ceros y listas vacías). */
+const DESTINO_INFORMES = "informes@ejemplo.com";
+
 function reportesVacios() {
   return [
     http.get(`${API}/reportes/resumen-pedidos`, () =>
@@ -85,6 +87,7 @@ function reportesVacios() {
     http.get(`${API}/reportes/inventario`, () =>
       HttpResponse.json({ totales: { unidades: 0, variantes: 0, variantes_bajo_stock: 0, variantes_agotadas: 0, valor_inventario: "0.00" }, por_categoria: [] })
     ),
+    http.get(`${API}/reportes/correo-destino`, () => HttpResponse.json({ destinatario: DESTINO_INFORMES, configurado: true })),
     http.get(`${API}/reportes/movimientos-inventario`, () =>
       HttpResponse.json({ rango, por_tipo: [{ tipo: "entrada", movimientos: 0, unidades: 0 }, { tipo: "salida", movimientos: 0, unidades: 0 }, { tipo: "ajuste", movimientos: 0, unidades: 0, ajuste_neto: 0 }], serie_diaria: [] })
     ),
@@ -650,7 +653,7 @@ describe("estadísticas y reportes (RF-35)", () => {
     }
   });
 
-  it("envía el informe por correo mediante el backend, sin duplicar el envío", async () => {
+  it("envía el informe al destinatario fijo del servidor, en solo lectura y sin duplicar el envío", async () => {
     const envios = [];
     servidor.use(
       ...manejadoresBase(administrador),
@@ -658,24 +661,43 @@ describe("estadísticas y reportes (RF-35)", () => {
       http.post(`${API}/reportes/enviar`, async ({ request }) => {
         envios.push(await request.json());
         await new Promise((r) => setTimeout(r, 50));
-        return HttpResponse.json({ enviado: true, destinatario: "gerencia@ejemplo.com", tipo: "inventario", archivo: "fullbikers-inventario-2026-11-13-a-2026-12-12.pdf", rango });
+        return HttpResponse.json({ enviado: true, destinatario: DESTINO_INFORMES, tipo: "inventario", archivo: "fullbikers-inventario-2026-11-13-a-2026-12-12.pdf", rango });
       })
     );
     const u = userEvent.setup();
     renderApp("/panel/reportes?tipo=inventario");
     await u.click(await screen.findByRole("button", { name: "Enviar por correo" }));
     const ventana = await dialogo();
-    expect(within(ventana).getByText(administrador.correo)).toBeInTheDocument();
-    await u.type(within(ventana).getByLabelText(/Destinatario/), "no-es-correo");
-    await u.click(within(ventana).getByRole("button", { name: "Enviar informe" }));
-    expect(await within(ventana).findByText("El correo electrónico no tiene un formato válido.")).toBeInTheDocument();
-    expect(envios).toEqual([]);
+    // El destino se muestra como texto: no hay campos para editarlo, añadirlo ni elegirlo.
+    expect(await within(ventana).findByText(DESTINO_INFORMES)).toBeInTheDocument();
+    expect(within(ventana).queryByRole("textbox")).toBeNull();
+    expect(within(ventana).queryByRole("combobox")).toBeNull();
+    expect(within(ventana).queryByLabelText(/Destinatario/)).toBeNull();
+    expect(within(ventana).getByText(/no se puede cambiar desde aquí/)).toBeInTheDocument();
 
-    await u.clear(within(ventana).getByLabelText(/Destinatario/));
-    await u.type(within(ventana).getByLabelText(/Destinatario/), "Gerencia@Ejemplo.com");
     await u.dblClick(within(ventana).getByRole("button", { name: "Enviar informe" }));
-    expect(await screen.findByText(/enviado a gerencia@ejemplo.com/)).toBeInTheDocument();
-    expect(envios).toEqual([{ tipo: "inventario", destinatario: "gerencia@ejemplo.com" }]);
+    expect(await screen.findByText(new RegExp(`enviado a ${DESTINO_INFORMES}`))).toBeInTheDocument();
+    expect(envios).toEqual([{ tipo: "inventario" }]);
+  });
+
+  it("no permite enviar si el servidor no tiene destinatario configurado", async () => {
+    const envios = [];
+    servidor.use(...manejadoresBase(administrador), ...reportesVacios());
+    servidor.use(
+      http.get(`${API}/reportes/correo-destino`, () => HttpResponse.json({ destinatario: null, configurado: false })),
+      http.post(`${API}/reportes/enviar`, () => {
+        envios.push(1);
+        return HttpResponse.json({});
+      })
+    );
+    const u = userEvent.setup();
+    renderApp("/panel/reportes");
+    await u.click(await screen.findByRole("button", { name: "Enviar por correo" }));
+    const ventana = await dialogo();
+    expect(await within(ventana).findByText("No configurado")).toBeInTheDocument();
+    expect(within(ventana).getByText(/no está configurado en el servidor/)).toBeInTheDocument();
+    expect(within(ventana).getByRole("button", { name: "Enviar informe" })).toBeDisabled();
+    expect(envios).toEqual([]);
   });
 
   it("explica correo_no_configurado (503) y correo_no_enviado (502) con su motivo", async () => {
@@ -685,6 +707,7 @@ describe("estadísticas y reportes (RF-35)", () => {
     renderApp("/panel/reportes");
     await u.click(await screen.findByRole("button", { name: "Enviar por correo" }));
     const ventana = await dialogo();
+    await within(ventana).findByText(DESTINO_INFORMES);
     await u.click(within(ventana).getByRole("button", { name: "Enviar informe" }));
     expect(await within(ventana).findByText(/no está configurado en el servidor. Descarga el PDF/)).toBeInTheDocument();
     expect(token.obtener()).not.toBeNull();

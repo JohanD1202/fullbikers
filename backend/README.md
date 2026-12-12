@@ -161,7 +161,8 @@ Se definen en `backend/.env` (excluido de Git) a partir de [`.env.example`](.env
 | `LOG_LEVEL` | No (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `DB_DIAGNOSTICS_ENABLED` | No (`false`) | **Temporal.** Con `true`, cada proceso registra una vez líneas `[DB_DIAGNOSTICS]` (conexión directa de solo lectura, resumen de `DATABASE_URL` sin secretos y estado del pool). Ver `config/diagnostico_db.py`. Volver a `false` al terminar. |
 | `RESEND_API_KEY` | No | Clave de API de Resend (`re_...`) para enviar informes PDF. **Secreto**: solo en `.env` / panel de Render |
-| `MAIL_FROM` | No | Remitente en un dominio verificado en Resend, p. ej. `FullBikers <informes@notificaciones.su-dominio.com>`. Sin `RESEND_API_KEY` o `MAIL_FROM`, `POST /api/reportes/enviar` responde `503 correo_no_configurado` |
+| `MAIL_FROM` | No | Remitente en un dominio verificado en Resend, p. ej. `FullBikers <informes@notificaciones.su-dominio.com>`. Sin `RESEND_API_KEY`, `MAIL_FROM` o `MAIL_TO`, `POST /api/reportes/enviar` responde `503 correo_no_configurado` |
+| `MAIL_TO` | No | **Destinatario único** de todos los informes PDF (un correo; se normaliza a minúsculas; formato inválido impide arrancar). El backend ignora cualquier destinatario enviado por el cliente |
 | `MAIL_TIMEOUT` | No (`15`) | Segundos máximos de espera de la API de Resend (1–60) |
 | `TEST_DATABASE_URL` | Solo pruebas de integración | PostgreSQL **local** temporal (§7.2). No va en `.env` |
 
@@ -191,15 +192,16 @@ El backend envía los informes con la **API HTTP de Resend** (`POST https://api.
    - Resend genera los registros DNS (pestaña *Records*): **SPF** (TXT y MX en el subdominio de retorno, por defecto `send.<dominio>`) y **DKIM** (TXT). Copiarlos **exactamente** en el proveedor DNS del dominio. En Cloudflare, los CNAME deben quedar **sin proxy** (nube gris).
    - Pulsar *Verify*. Suele tardar minutos; puede tomar hasta 72 h. Recomendado después: un registro **DMARC** (`_dmarc`, `v=DMARC1; p=none;`).
    - `MAIL_FROM` debe usar ese dominio verificado: `FullBikers <informes@notificaciones.su-dominio.com>`.
-3. **Sin dominio (solo para pruebas):** `MAIL_FROM=onboarding@resend.dev`. Resend **solo entrega al correo del dueño de la cuenta de Resend**; a cualquier otro destinatario responde 403 y la API devuelve `502 correo_no_enviado` con `detalles.motivo = "configuracion_remitente"`.
+3. **Sin dominio (solo para pruebas):** `MAIL_FROM=onboarding@resend.dev`. Resend **solo entrega al correo del dueño de la cuenta de Resend** (use ese correo como `MAIL_TO`); a cualquier otro destinatario responde 403 y la API devuelve `502 correo_no_enviado` con `detalles.motivo = "configuracion_remitente"`.
 4. **Clave de API:** *API Keys → Create API Key* con permiso **Sending access** (y, si se desea, restringida al dominio). Se muestra una sola vez.
 5. **Variables:** en local, en `backend/.env`; en Render, en *Environment* del servicio (nunca en Git):
    ```dotenv
    RESEND_API_KEY=<clave re_...>
    MAIL_FROM=FullBikers <informes@notificaciones.su-dominio.com>
+   MAIL_TO=<correo que recibe los informes>
    MAIL_TIMEOUT=15
    ```
-6. **Comprobar:** como administrador, `POST /api/reportes/enviar` con `{"tipo": "ventas"}` (se envía al correo del administrador). Respuestas: `200` enviado, `503 correo_no_configurado` (faltan variables), `502 correo_no_enviado` con `detalles.motivo`: `configuracion_remitente` (clave inválida o dominio no verificado), `limite_de_envios` (cuota o 10/s superados), `solicitud_rechazada`, `servicio_no_disponible` (error o tiempo de espera de Resend).
+6. **Comprobar:** como administrador, `GET /api/reportes/correo-destino` muestra el destinatario y si el correo está configurado; `POST /api/reportes/enviar` con `{"tipo": "ventas"}` envía el informe **siempre a `MAIL_TO`** (un `destinatario` en el cuerpo se ignora). Respuestas: `200` enviado, `503 correo_no_configurado` (faltan variables), `502 correo_no_enviado` con `detalles.motivo`: `configuracion_remitente` (clave inválida o dominio no verificado), `limite_de_envios` (cuota o 10/s superados), `solicitud_rechazada`, `servicio_no_disponible` (error o tiempo de espera de Resend).
 
 Cada envío lleva una cabecera `Idempotency-Key` única (Resend no duplica el correo si la misma solicitud se reintenta). Los logs registran solo el código HTTP, el nombre del error de Resend y el id del correo; nunca la clave, el destinatario, el contenido ni los adjuntos.
 

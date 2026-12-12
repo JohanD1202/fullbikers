@@ -110,10 +110,12 @@ export const reportesApi = {
   /** PDF con el token en la cabecera; devuelve {blob, nombre}. */
   descargarPdf: (tipo, rango) =>
     descargar(`/reportes/${tipo}/pdf`, { parametros: rango, nombre: `fullbikers-${tipo}.pdf` }),
-  /** El correo lo envía el backend (Resend); React nunca llama a Resend. */
-  enviar: ({ tipo, desde, hasta, destinatario }) =>
+  /** Destinatario fijo de los informes (MAIL_TO del backend), solo lectura. */
+  correoDestino: () => solicitar("/reportes/correo-destino"),
+  /** El correo lo envía el backend (Resend) siempre a MAIL_TO; React nunca llama a Resend. */
+  enviar: ({ tipo, desde, hasta }) =>
     solicitar("/reportes/enviar", {
       metodo: "POST",
-      cuerpo: Object.fromEntries(Object.entries({ tipo, desde, hasta, destinatario }).filter(([, v]) => v)),
+      cuerpo: Object.fromEntries(Object.entries({ tipo, desde, hasta }).filter(([, v]) => v)),
     }),
 };

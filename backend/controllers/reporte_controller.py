@@ -7,13 +7,15 @@ from flask import Blueprint, Response, jsonify, request
 
 from controllers.parametros import entero_positivo, opcion, rango_fechas
 from exceptions import ParametroInvalidoError
-from middleware.auth import requiere_rol, usuario_actual
+from middleware.auth import requiere_rol
 from models.usuario import ADMINISTRADOR
 from dao.reporte_dao import AGRUPACIONES
-from services import correo_service, pdf_service, reporte_service, usuario_service, validacion
+from services import correo_service, pdf_service, reporte_service, validacion
 
 reporte_bp = Blueprint("reportes", __name__, url_prefix="/api/reportes")
 
+# "destinatario" se sigue aceptando por compatibilidad, pero se IGNORA: el
+# informe se envía siempre al correo configurado en MAIL_TO.
 CAMPOS_ENVIO = frozenset({"tipo", "desde", "hasta", "destinatario"})
 
 
@@ -92,19 +94,28 @@ def descargar_pdf(tipo):
                              "Cache-Control": "no-store"})
 
 
+@reporte_bp.route("/correo-destino", methods=["GET"])
+@requiere_rol(ADMINISTRADOR)
+def correo_destino():
+    """Destinatario fijo de los informes (MAIL_TO), para mostrarlo en solo lectura."""
+    return jsonify({"destinatario": correo_service.destinatario_informes(),
+                    "configurado": correo_service.esta_configurado()}), 200
+
+
 @reporte_bp.route("/enviar", methods=["POST"])
 @requiere_rol(ADMINISTRADOR)
 def enviar_informe():
-    """Genera el informe PDF y lo envía por correo (por defecto, al administrador)."""
+    """Genera el informe PDF y lo envía por correo al destinatario fijo (MAIL_TO)."""
     datos = request.get_json(silent=True)
     validacion.exigir_objeto(datos)
     validacion.rechazar_campos_no_permitidos(datos, CAMPOS_ENVIO)
     errores = {}
     tipo = validacion.opcion(datos, "tipo", "El tipo de informe", errores, reporte_service.TIPOS_REPORTE)
-    destinatario = usuario_actual().correo
-    if datos.get("destinatario") not in (None, ""):
-        destinatario = usuario_service.validar_correo(datos["destinatario"], "destinatario", errores)
     validacion.lanzar_si_hay_errores(errores)
+    if not correo_service.esta_configurado():
+        raise correo_service.CorreoNoConfiguradoError("El envío de correo no está configurado en el servidor.")
+    # Siempre MAIL_TO: cualquier destinatario enviado por el cliente se ignora.
+    destinatario = correo_service.destinatario_informes()
     # Las fechas del cuerpo se validan con las mismas reglas que en la URL.
     desde, hasta = rango_fechas(fuente=datos)
 

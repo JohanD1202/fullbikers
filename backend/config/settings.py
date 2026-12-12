@@ -5,6 +5,7 @@ La configuración de producción valida los secretos y rechaza valores
 ausentes, débiles o de ejemplo.
 """
 import os
+import re
 import secrets
 from datetime import timedelta
 
@@ -53,6 +54,20 @@ def _bandera(nombre, predeterminado=False):
     raise ConfiguracionInvalidaError(f"{nombre} debe ser true o false.")
 
 
+_PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _correo(nombre):
+    """Correo opcional normalizado a minúsculas; formato inválido -> error al arrancar."""
+    valor = _texto(nombre)
+    if valor is None:
+        return None
+    valor = valor.lower()
+    if len(valor) > 254 or not _PATRON_CORREO.match(valor):
+        raise ConfiguracionInvalidaError(f"{nombre} debe ser un correo electrónico válido.")
+    return valor
+
+
 def _lista(nombre, predeterminado):
     valor = _texto(nombre)
     if valor is None:
@@ -89,10 +104,13 @@ class BaseConfig:
         # Diagnóstico TEMPORAL de la conexión a PostgreSQL (config/diagnostico_db.py).
         self.DB_DIAGNOSTICS_ENABLED = _bandera("DB_DIAGNOSTICS_ENABLED", False)
         # Correo para el envío de informes PDF mediante la API HTTP de Resend
-        # (opcional: sin RESEND_API_KEY y MAIL_FROM el envío responde 503
+        # (opcional: sin RESEND_API_KEY, MAIL_FROM y MAIL_TO el envío responde 503
         # correo_no_configurado; el resto de la API funciona igual).
         self.RESEND_API_KEY = _texto("RESEND_API_KEY")
         self.MAIL_FROM = _texto("MAIL_FROM")
+        # Destinatario ÚNICO de los informes: el backend ignora cualquier
+        # destinatario que envíe el cliente.
+        self.MAIL_TO = _correo("MAIL_TO")
         self.MAIL_TIMEOUT = _entero("MAIL_TIMEOUT", 15, 1, 60)
         if self.DB_POOL_MIN_SIZE > self.DB_POOL_MAX_SIZE:
             raise ConfiguracionInvalidaError("DB_POOL_MIN_SIZE no puede ser mayor que DB_POOL_MAX_SIZE.")
@@ -127,6 +145,7 @@ class TestingConfig(BaseConfig):
         # Las pruebas nunca envían correos reales.
         self.RESEND_API_KEY = None
         self.MAIL_FROM = None
+        self.MAIL_TO = None
 
 
 class ProductionConfig(BaseConfig):

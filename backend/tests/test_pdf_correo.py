@@ -11,6 +11,7 @@ import pytest
 from services import correo_service, pdf_service
 
 RANGO = {"desde": "2026-12-01", "hasta": "2026-12-12"}
+DESTINO = "destino-informes@x.test"
 TOTALES_VACIOS = {"total_pedidos": 0, "pedidos_validos": 0, "pedidos_cancelados": 0, "pedidos_entregados": 0,
                   "ventas_total": "0.00", "ticket_promedio": "0.00", "unidades_vendidas": 0, "clientes_distintos": 0}
 
@@ -85,7 +86,7 @@ class _Resend:
 
 @pytest.fixture
 def resend_configurado(app):
-    app.config.update(RESEND_API_KEY=CLAVE, MAIL_FROM="FullBikers <informes@x.test>", MAIL_TIMEOUT=15)
+    app.config.update(RESEND_API_KEY=CLAVE, MAIL_FROM="FullBikers <informes@x.test>", MAIL_TO=DESTINO, MAIL_TIMEOUT=15)
     return app
 
 
@@ -117,7 +118,7 @@ def test_sin_adjuntos_no_envia_la_clave_attachments(resend_configurado, monkeypa
     assert "attachments" not in falso.llamadas[0]["datos"] and falso.llamadas[0]["datos"]["to"] == ["a@x.test", "b@x.test"]
 
 
-@pytest.mark.parametrize("config", [{"RESEND_API_KEY": None}, {"MAIL_FROM": None}, {"RESEND_API_KEY": ""}])
+@pytest.mark.parametrize("config", [{"RESEND_API_KEY": None}, {"MAIL_FROM": None}, {"RESEND_API_KEY": ""}, {"MAIL_TO": None}])
 def test_sin_configuracion_responde_503_sin_llamar_a_resend(resend_configurado, monkeypatch, config):
     falso = _instalar(monkeypatch)
     resend_configurado.config.update(config)
@@ -234,7 +235,79 @@ def test_configuracion_de_correo_desde_variables(monkeypatch):
     from config.settings import obtener_configuracion
     monkeypatch.setenv("RESEND_API_KEY", CLAVE)
     monkeypatch.setenv("MAIL_FROM", "FullBikers <informes@x.test>")
+    monkeypatch.setenv("MAIL_TO", "  Destino-Informes@X.test ")
     monkeypatch.setenv("MAIL_TIMEOUT", "30")
     config = obtener_configuracion("development")
     assert config.RESEND_API_KEY == CLAVE and config.MAIL_FROM == "FullBikers <informes@x.test>"
+    assert config.MAIL_TO == DESTINO
     assert config.MAIL_TIMEOUT == 30
+
+
+@pytest.mark.parametrize("valor", ["no-es-correo", "a@b", "a@x.test,b@x.test", "x" * 300 + "@x.test"])
+def test_mail_to_invalido_impide_arrancar(monkeypatch, valor):
+    from config.settings import ConfiguracionInvalidaError, obtener_configuracion
+    monkeypatch.setenv("MAIL_TO", valor)
+    with pytest.raises(ConfiguracionInvalidaError, match="MAIL_TO") as exc:
+        obtener_configuracion("development")
+    assert valor not in str(exc.value)
+
+
+def test_mail_to_ausente_es_none(monkeypatch):
+    from config.settings import obtener_configuracion
+    assert obtener_configuracion("development").MAIL_TO is None
+
+
+# --- Endpoints: destinatario fijo (MAIL_TO) ---------------------------------
+
+@pytest.fixture
+def pdf_falso(monkeypatch):
+    from controllers import reporte_controller
+    monkeypatch.setattr(reporte_controller, "_generar_pdf", lambda tipo, desde, hasta: (b"%PDF-1.4 x", f"fullbikers-{tipo}.pdf"))
+
+
+@pytest.mark.parametrize("cuerpo", [
+    {"tipo": "ventas"},
+    {"tipo": "ventas", "destinatario": "otro@x.test"},
+    {"tipo": "ventas", "destinatario": "no-es-correo"},
+    {"tipo": "ventas", "destinatario": ["a@x.test", "b@x.test"]},
+])
+def test_envio_usa_siempre_mail_to(resend_configurado, monkeypatch, pdf_falso, cabeceras, cuerpo):
+    falso = _instalar(monkeypatch)
+    respuesta = resend_configurado.test_client().post("/api/reportes/enviar", json=cuerpo, headers=cabeceras["administrador"])
+    assert respuesta.status_code == 200, respuesta.get_json()
+    assert respuesta.get_json()["destinatario"] == DESTINO
+    assert falso.llamadas[0]["datos"]["to"] == [DESTINO]
+    adjunto = falso.llamadas[0]["datos"]["attachments"][0]
+    assert base64.b64decode(adjunto["content"]).startswith(b"%PDF-")
+
+
+def test_envio_sin_mail_to_responde_503_sin_generar_pdf(resend_configurado, monkeypatch, cabeceras):
+    from controllers import reporte_controller
+    falso = _instalar(monkeypatch)
+    monkeypatch.setattr(reporte_controller, "_generar_pdf", lambda *a: pytest.fail("no debe generar el PDF"))
+    resend_configurado.config["MAIL_TO"] = None
+    respuesta = resend_configurado.test_client().post(
+        "/api/reportes/enviar", json={"tipo": "ventas", "destinatario": "otro@x.test"}, headers=cabeceras["administrador"])
+    assert respuesta.status_code == 503 and respuesta.get_json()["error"]["codigo"] == "correo_no_configurado"
+    assert falso.llamadas == []
+
+
+def test_correo_destino_en_solo_lectura(resend_configurado, cabeceras):
+    cliente = resend_configurado.test_client()
+    respuesta = cliente.get("/api/reportes/correo-destino", headers=cabeceras["administrador"])
+    assert respuesta.status_code == 200
+    assert respuesta.get_json() == {"destinatario": DESTINO, "configurado": True}
+    resend_configurado.config["RESEND_API_KEY"] = None
+    assert cliente.get("/api/reportes/correo-destino", headers=cabeceras["administrador"]).get_json() == {
+        "destinatario": DESTINO, "configurado": False}
+
+
+def test_correo_destino_sin_configuracion(client, cabeceras):
+    respuesta = client.get("/api/reportes/correo-destino", headers=cabeceras["administrador"])
+    assert respuesta.get_json() == {"destinatario": None, "configurado": False}
+
+
+def test_correo_destino_solo_administrador(client, cabeceras):
+    assert client.get("/api/reportes/correo-destino").status_code == 401
+    for rol in ("cliente", "empleado"):
+        assert client.get("/api/reportes/correo-destino", headers=cabeceras[rol]).status_code == 403

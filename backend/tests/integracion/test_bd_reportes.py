@@ -138,9 +138,13 @@ def test_pdf_sin_resultados_y_tipo_desconocido(cliente_http, admin):
 
 
 def test_envio_de_informe_por_correo(monkeypatch, app_bd, cliente_http, admin):
-    """Flujo completo con PDF real; la llamada HTTP a Resend se sustituye (no se envía nada)."""
+    """Flujo completo con PDF real; la llamada HTTP a Resend se sustituye (no se envía nada).
+
+    El destinatario es siempre MAIL_TO: el que envíe el cliente se ignora.
+    """
     monkeypatch.setitem(app_bd.config, "RESEND_API_KEY", "re_prueba")
     monkeypatch.setitem(app_bd.config, "MAIL_FROM", "FullBikers <informes@fullbikers.test>")
+    monkeypatch.setitem(app_bd.config, "MAIL_TO", "destino@fullbikers.test")
     enviados = []
     monkeypatch.setattr(correo_service, "_enviar_solicitud",
                         lambda datos, *args: (enviados.append(datos), (200, {"id": "email-1"}))[1])
@@ -148,29 +152,32 @@ def test_envio_de_informe_por_correo(monkeypatch, app_bd, cliente_http, admin):
         "tipo": "inventario", "destinatario": "Gerencia@FullBikers.test", **dict(
             p.split("=") for p in RANGO_VACIO.split("&"))})
     assert respuesta.status_code == 200, respuesta.get_json()
-    assert respuesta.get_json()["destinatario"] == "gerencia@fullbikers.test"
+    assert respuesta.get_json()["destinatario"] == "destino@fullbikers.test"
     datos = enviados[0]
-    assert datos["to"] == ["gerencia@fullbikers.test"]
+    assert datos["to"] == ["destino@fullbikers.test"]
     adjunto = datos["attachments"][0]
     assert adjunto["filename"].endswith(".pdf")
     assert base64.b64decode(adjunto["content"]).startswith(b"%PDF-")
 
 
-def test_envio_con_destinatario_invalido(monkeypatch, app_bd, cliente_http, admin):
+def test_destinatario_del_cliente_se_ignora(monkeypatch, app_bd, cliente_http, admin):
     monkeypatch.setitem(app_bd.config, "RESEND_API_KEY", "re_prueba")
     monkeypatch.setitem(app_bd.config, "MAIL_FROM", "informes@fullbikers.test")
-    llamadas = []
-    monkeypatch.setattr(correo_service, "_enviar_solicitud", lambda *a: llamadas.append(a))
-    for destinatario in ("no-es-correo", "a@b", 123, "x" * 300 + "@x.test"):
+    monkeypatch.setitem(app_bd.config, "MAIL_TO", "destino@fullbikers.test")
+    destinos = []
+    monkeypatch.setattr(correo_service, "_enviar_solicitud",
+                        lambda datos, *a: (destinos.append(datos["to"]), (200, {"id": "e"}))[1])
+    for destinatario in ("no-es-correo", "a@b", 123, "x" * 300 + "@x.test", "otro@x.test"):
         respuesta = cliente_http.post("/api/reportes/enviar", headers=admin[0],
                                       json={"tipo": "ventas", "destinatario": destinatario})
-        assert respuesta.status_code == 400, destinatario
-    assert llamadas == []
+        assert respuesta.status_code == 200, destinatario
+    assert destinos == [["destino@fullbikers.test"]] * 5
 
 
 def test_envio_rechazado_por_resend_responde_502(monkeypatch, app_bd, cliente_http, admin):
     monkeypatch.setitem(app_bd.config, "RESEND_API_KEY", "re_prueba")
     monkeypatch.setitem(app_bd.config, "MAIL_FROM", "informes@fullbikers.test")
+    monkeypatch.setitem(app_bd.config, "MAIL_TO", "destino@fullbikers.test")
     monkeypatch.setattr(correo_service, "_enviar_solicitud",
                         lambda *a: (403, {"name": "validation_error", "message": "dominio no verificado"}))
     respuesta = cliente_http.post("/api/reportes/enviar", headers=admin[0], json={"tipo": "ventas"})

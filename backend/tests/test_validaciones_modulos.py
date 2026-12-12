@@ -206,7 +206,7 @@ def test_parametros_invalidos(client, cabeceras, ruta, parametro):
 
 
 @pytest.mark.parametrize("cuerpo, campo", [
-    ({}, "tipo"), ({"tipo": "factura"}, "tipo"), ({"tipo": "ventas", "destinatario": "no-es-correo"}, "destinatario"),
+    ({}, "tipo"), ({"tipo": "factura"}, "tipo"), ({"tipo": "ventas", "campo_extra": 1}, "campo_extra"),
 ])
 def test_envio_por_correo_invalido(client, cabeceras, cuerpo, campo):
     respuesta = client.post("/api/reportes/enviar", json=cuerpo, headers=cabeceras["administrador"])
