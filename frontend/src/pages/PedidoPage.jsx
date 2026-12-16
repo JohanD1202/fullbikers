@@ -111,9 +111,7 @@ export default function PedidoPage() {
               })}
             </ol>
           )}
-          {pedido.fecha_actualizacion && pedido.fecha_actualizacion !== pedido.fecha && (
-            <p className={s.tenue}>Última actualización: {formatoFecha(pedido.fecha_actualizacion)}</p>
-          )}
+          <p className={s.tenue}>Última actualización: {formatoFecha(pedido.fecha_actualizacion ?? pedido.fecha)}</p>
 
           <h2 className={s.subtitulo}>Entrega</h2>
           <address className={s.direccion}>

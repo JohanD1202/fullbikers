@@ -278,7 +278,7 @@ describe("inventario (RF-29 a RF-31, RF-34)", () => {
     await u.click(screen.getByRole("button", { name: "Registrar movimiento de CAS-ABA-002-M-BLA" }));
     const ventana = await dialogo();
     const tipos = within(ventana).getAllByRole("option").map((o) => o.textContent);
-    expect(tipos).toEqual(["Entrada", "Salida"]);
+    expect(tipos).toEqual(["Entrada", "Salida", "Ajuste"]); // HU-19: el empleado también ajusta
     await u.type(within(ventana).getByLabelText(/^Cantidad/), "5");
     await u.type(within(ventana).getByLabelText(/^Motivo/), "Compra a proveedor");
     await u.click(within(ventana).getByRole("button", { name: "Registrar entrada" }));
@@ -327,7 +327,7 @@ describe("inventario (RF-29 a RF-31, RF-34)", () => {
     await u.clear(within(ventana).getByLabelText(/^Diferencia/));
     await u.type(within(ventana).getByLabelText(/^Diferencia/), "-1");
     await u.click(within(ventana).getByRole("button", { name: "Registrar ajuste" }));
-    expect(await screen.findByText(/Ajuste registrada en CAS-ABA-002-M-BLA: stock 3 → 2|Ajuste registrad[oa] en CAS-ABA-002-M-BLA: stock 3 → 2/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ajuste registrado en CAS-ABA-002-M-BLA: stock 3 → 2/)).toBeInTheDocument();
     expect(cuerpos).toEqual([{ id_variante: 4, tipo: "ajuste", cantidad: -1, motivo: "Conteo físico" }]);
   });
 
@@ -345,6 +345,7 @@ describe("inventario (RF-29 a RF-31, RF-34)", () => {
     let filtro = null;
     servidor.use(
       ...manejadoresBase(empleado),
+      http.get(`${API}/inventario/variantes/4`, () => HttpResponse.json({ variante: existencia() })),
       http.get(`${API}/inventario/movimientos`, ({ request }) => {
         filtro = new URL(request.url).searchParams.get("id_variante");
         return HttpResponse.json(pagina("movimientos", [{ ...movimientoCreado("salida", 2, 20, 18).movimiento, motivo: "Venta del pedido #1", id_pedido: 1 }]));

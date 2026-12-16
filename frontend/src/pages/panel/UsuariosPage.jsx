@@ -1,12 +1,14 @@
 // Administración de usuarios (API.md §15): listar con filtros, crear empleados
-// (o cualquier rol), cambiar rol, desactivar y reactivar. Nunca se muestran
+// (o cualquier rol), editar datos personales, cambiar rol, desactivar y reactivar. Nunca se muestran
 // contraseñas ni hashes (la API no los envía). Sobre la propia cuenta no hay
 // acciones: la API respondería 409 operacion_sobre_si_mismo.
 import { useState } from "react";
+import { Link } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ServerCrash, UserPlus, Users } from "lucide-react";
 
 import { adminUsuariosApi } from "../../api/endpoints";
+import { refrescarNegocio } from "../../api/refresco";
 import { useAuth } from "../../auth/AuthContext";
 import Boton from "../../components/ui/Boton";
 import Campo from "../../components/ui/Campo";
@@ -38,6 +40,7 @@ export default function UsuariosPage() {
   const busqueda = leer("busqueda").slice(0, 100);
   const [texto, setTexto] = useBusquedaDiferida(busqueda, (v) => actualizar({ busqueda: v }));
   const [creando, setCreando] = useState(false);
+  const [editando, setEditando] = useState(null);
   const [accion, setAccion] = useState(null); // {usuario, cambios}
   const clienteQuery = useQueryClient();
   const { avisar } = useAvisos();
@@ -51,7 +54,7 @@ export default function UsuariosPage() {
   const actualizacion = useMutation({
     mutationFn: ({ usuario, cambios }) => adminUsuariosApi.actualizar(usuario.id_usuario, cambios),
     onSuccess: ({ usuario }, { cambios }) => {
-      clienteQuery.invalidateQueries({ queryKey: ["admin-usuarios"] });
+      refrescarNegocio(clienteQuery);
       setAccion(null);
       avisar(
         "rol" in cambios
@@ -68,7 +71,7 @@ export default function UsuariosPage() {
   return (
     <div className={s.pagina}>
       <EncabezadoPanel titulo="Usuarios" acciones={<Boton icono={UserPlus} onClick={() => setCreando(true)}>Crear usuario</Boton>}>
-        Crea cuentas de empleados, cambia roles y desactiva accesos. Desactivar una cuenta cierra su sesión de inmediato.
+        Crea cuentas de empleados, corrige sus datos, cambia roles y desactiva accesos. Desactivar una cuenta cierra su sesión de inmediato.
       </EncabezadoPanel>
 
       <div className={s.filtros} role="search" aria-label="Filtrar usuarios">
@@ -157,17 +160,27 @@ export default function UsuariosPage() {
                       <td data-etiqueta="">
                         <div className={s.accionesFila}>
                           {soyYo ? (
-                            <span className={s.tenue}>Tu cuenta</span>
+                            <Link className={s.enlace} to="/cuenta">
+                              Tu cuenta
+                            </Link>
                           ) : (
-                            <Boton
-                              tamano="sm"
-                              variante="secundario"
-                              disabled={actualizacion.isPending}
-                              onClick={() => setAccion({ usuario: u, cambios: { activo: !u.activo } })}
-                              aria-label={`${u.activo ? "Desactivar" : "Reactivar"} a ${u.nombre} ${u.apellido}`}
-                            >
-                              {u.activo ? "Desactivar" : "Reactivar"}
-                            </Boton>
+                            <>
+                              <Link className={s.enlace} to={`/panel/direcciones?id_usuario=${u.id_usuario}`} aria-label={`Direcciones de ${u.nombre} ${u.apellido}`}>
+                                Direcciones
+                              </Link>
+                              <Boton tamano="sm" variante="secundario" onClick={() => setEditando(u)} aria-label={`Editar a ${u.nombre} ${u.apellido}`}>
+                                Editar
+                              </Boton>
+                              <Boton
+                                tamano="sm"
+                                variante="secundario"
+                                disabled={actualizacion.isPending}
+                                onClick={() => setAccion({ usuario: u, cambios: { activo: !u.activo } })}
+                                aria-label={`${u.activo ? "Desactivar" : "Reactivar"} a ${u.nombre} ${u.apellido}`}
+                              >
+                                {u.activo ? "Desactivar" : "Reactivar"}
+                              </Boton>
+                            </>
                           )}
                         </div>
                       </td>
@@ -181,6 +194,7 @@ export default function UsuariosPage() {
         </>
       )}
 
+      {editando && <EditarUsuarioModal usuario={editando} alCerrar={() => setEditando(null)} />}
       {creando && <CrearUsuarioModal alCerrar={() => setCreando(false)} />}
 
       <Confirmacion
@@ -195,8 +209,8 @@ export default function UsuariosPage() {
         {accion && "rol" in accion.cambios && (
           <p>
             Pasará de <strong>{NOMBRE_ROL[accion.usuario.rol]}</strong> a <strong>{NOMBRE_ROL[accion.cambios.rol]}</strong>.
-            {accion.cambios.rol === ADMINISTRADOR && " Tendrá acceso total: catálogo, usuarios, ajustes de inventario y reportes."}
-            {accion.cambios.rol === EMPLEADO && " Podrá gestionar pedidos e inventario (entradas y salidas)."}
+            {accion.cambios.rol === ADMINISTRADOR && " Tendrá acceso total: catálogo, usuarios, pedidos, inventario y reportes."}
+            {accion.cambios.rol === EMPLEADO && " Podrá gestionar pedidos e inventario (entradas, salidas y ajustes)."}
           </p>
         )}
         {accion?.cambios.activo === false && (
@@ -237,7 +251,7 @@ function CrearUsuarioModal({ alCerrar }) {
       });
     },
     onSuccess: ({ usuario }) => {
-      clienteQuery.invalidateQueries({ queryKey: ["admin-usuarios"] });
+      refrescarNegocio(clienteQuery);
       avisar(`Cuenta de ${usuario.nombre} ${usuario.apellido} creada como ${NOMBRE_ROL[usuario.rol].toLowerCase()}.`);
       alCerrar();
     },
@@ -281,6 +295,66 @@ function CrearUsuarioModal({ alCerrar }) {
           </Boton>
           <Boton type="submit" cargando={crear.isPending}>
             Crear usuario
+          </Boton>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const CAMPOS = ["nombre", "apellido", "correo", "telefono"];
+
+/** Datos personales de otra cuenta. La contraseña no se consulta ni se cambia aquí. */
+function EditarUsuarioModal({ usuario, alCerrar }) {
+  const form = useFormulario(Object.fromEntries(CAMPOS.map((c) => [c, usuario[c] ?? ""])), validarPersona);
+  const clienteQuery = useQueryClient();
+  const { avisar } = useAvisos();
+
+  const guardar = useMutation({
+    mutationFn: (cambios) => adminUsuariosApi.actualizar(usuario.id_usuario, cambios),
+    onSuccess: ({ usuario: guardado }) => {
+      refrescarNegocio(clienteQuery);
+      avisar(`Datos de ${guardado.nombre} ${guardado.apellido} actualizados.`);
+      alCerrar();
+    },
+    onError: (e) => form.aplicarErrorApi(e),
+  });
+
+  const enviar = (e) => {
+    e.preventDefault();
+    form.setErrorGeneral(null);
+    if (guardar.isPending || !form.validarTodo()) return;
+    // PATCH parcial: solo lo que cambió.
+    const cambios = {};
+    for (const c of CAMPOS) {
+      const valor = c === "correo" ? form.valores[c].trim().toLowerCase() : form.valores[c].trim();
+      if (valor !== (usuario[c] ?? "")) cambios[c] = valor || null;
+    }
+    if (Object.keys(cambios).length) guardar.mutate(cambios);
+    else alCerrar();
+  };
+  const cerrar = () => !guardar.isPending && alCerrar();
+
+  return (
+    <Modal abierto alCerrar={cerrar} titulo="Editar usuario">
+      <form className={s.formulario} onSubmit={enviar} noValidate autoComplete="off">
+        {form.errorGeneral && (
+          <div className={s.alerta} role="alert">
+            <AlertTriangle size={18} aria-hidden /> {form.errorGeneral}
+          </div>
+        )}
+        <div className={s.dos}>
+          <Campo etiqueta="Nombre" required maxLength={80} {...form.campo("nombre")} />
+          <Campo etiqueta="Apellido" required maxLength={80} {...form.campo("apellido")} />
+        </div>
+        <Campo etiqueta="Correo electrónico" type="email" required maxLength={254} autoComplete="off" ayuda="Es el correo con el que inicia sesión." {...form.campo("correo")} />
+        <Campo etiqueta="Teléfono" type="tel" maxLength={20} {...form.campo("telefono")} />
+        <div className={s.botones}>
+          <Boton variante="fantasma" type="button" onClick={cerrar} disabled={guardar.isPending}>
+            Cancelar
+          </Boton>
+          <Boton type="submit" cargando={guardar.isPending}>
+            Guardar cambios
           </Boton>
         </div>
       </form>

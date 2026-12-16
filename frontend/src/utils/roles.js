@@ -10,13 +10,13 @@ export function tieneRol(usuario, ...roles) {
   return usuario.rol === ADMINISTRADOR || roles.includes(usuario.rol);
 }
 
-/** Perfil editable, direcciones, carrito y pedidos: cliente y administrador. */
+/** Direcciones propias, carrito y pedidos: cliente y administrador. El perfil lo edita cualquier rol. */
 export const puedeComprar = (usuario) => tieneRol(usuario, CLIENTE);
 
-/** Bandeja de pedidos e inventario (entradas y salidas): empleado y administrador. */
+/** Bandeja de pedidos e inventario (entradas, salidas y ajustes): empleado y administrador. */
 export const puedeGestionar = (usuario) => tieneRol(usuario, EMPLEADO);
 
-/** Catálogo, categorías, usuarios, ajustes de inventario, estadísticas y reportes. */
+/** Catálogo, categorías, usuarios, direcciones, estadísticas y reportes. */
 export const esAdministrador = (usuario) => usuario?.rol === ADMINISTRADOR;
 
 export const ROLES = [CLIENTE, EMPLEADO, ADMINISTRADOR];

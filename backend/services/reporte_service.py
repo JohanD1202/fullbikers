@@ -106,8 +106,8 @@ def datos_informe(tipo, desde, hasta):
                 "rango": _rango(desde, hasta),
                 "totales": ReporteDAO.totales_pedidos(conn, desde, hasta),
                 "por_estado": ReporteDAO.pedidos_por_estado(conn, desde, hasta),
-                "total_listado": PedidoDAO.contar_gestion(conn, desde=desde, hasta=hasta),
-                "pedidos": PedidoDAO.listar_gestion(conn, desde=desde, hasta=hasta, limite=FILAS_MAXIMAS_PDF,
+                "total_listado": PedidoDAO.contar_gestion(conn, desde=desde, hasta=hasta, activo=None),
+                "pedidos": PedidoDAO.listar_gestion(conn, desde=desde, hasta=hasta, activo=None, limite=FILAS_MAXIMAS_PDF,
                                                     orden_ascendente=True),
             }
         if tipo == "ventas":

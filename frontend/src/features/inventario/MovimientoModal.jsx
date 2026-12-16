@@ -1,13 +1,13 @@
 // RF-29/RF-30: registrar entrada, salida o ajuste (API.md §12).
-// - Entrada y salida: cantidad positiva. Ajuste (solo administrador): diferencia
-//   con signo, distinta de 0.
+// - Entrada y salida: cantidad positiva. Ajuste: diferencia con signo, distinta
+//   de 0. Los tres los registran el empleado y el administrador.
 // - El frontend NO calcula el stock: muestra el resultado que devuelve la API
 //   (stock_anterior -> stock_nuevo) y vuelve a cargar las existencias.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 
 import { inventarioApi } from "../../api/endpoints";
-import { useAuth } from "../../auth/AuthContext";
+import { refrescarNegocio } from "../../api/refresco";
 import Boton from "../../components/ui/Boton";
 import Campo from "../../components/ui/Campo";
 import Modal from "../../components/ui/Modal";
@@ -16,8 +16,7 @@ import { useAvisos } from "../../components/ui/Avisos";
 import useFormulario from "../../hooks/useFormulario";
 import { TIPOS_MOVIMIENTO } from "../../utils/estados";
 import { describirVariante } from "../../utils/format";
-import { esAdministrador } from "../../utils/roles";
-import { cantidadMovimiento, soloErrores, textoObligatorio } from "../../utils/validacion";
+import { cantidadMovimiento, textoObligatorio } from "../../utils/validacion";
 import s from "../panel/Panel.module.css";
 
 function validar(v) {
@@ -28,15 +27,11 @@ function validar(v) {
 }
 
 export default function MovimientoModal({ variante, tipoInicial = "entrada", alCerrar }) {
-  const { usuario } = useAuth();
-  const admin = esAdministrador(usuario);
   const { avisar } = useAvisos();
   const clienteQuery = useQueryClient();
-  const form = useFormulario({ tipo: admin || tipoInicial !== "ajuste" ? tipoInicial : "entrada", cantidad: "", motivo: "" }, validar);
+  const form = useFormulario({ tipo: tipoInicial, cantidad: "", motivo: "" }, validar);
 
-  const tipos = Object.entries(TIPOS_MOVIMIENTO)
-    .filter(([tipo]) => admin || tipo !== "ajuste")
-    .map(([valor, texto]) => ({ valor, texto }));
+  const tipos = Object.entries(TIPOS_MOVIMIENTO).map(([valor, texto]) => ({ valor, texto }));
 
   const registro = useMutation({
     mutationFn: () =>
@@ -47,10 +42,9 @@ export default function MovimientoModal({ variante, tipoInicial = "entrada", alC
         motivo: form.valores.motivo.trim(),
       }),
     onSuccess: ({ movimiento }) => {
-      clienteQuery.invalidateQueries({ queryKey: ["inventario"] });
-      clienteQuery.invalidateQueries({ queryKey: ["admin-producto"] });
+      refrescarNegocio(clienteQuery);
       avisar(
-        `${TIPOS_MOVIMIENTO[movimiento.tipo]} registrada en ${movimiento.sku}: stock ${movimiento.stock_anterior} → ${movimiento.stock_nuevo}.`
+        `${TIPOS_MOVIMIENTO[movimiento.tipo]} ${movimiento.tipo === "ajuste" ? "registrado" : "registrada"} en ${movimiento.sku}: stock ${movimiento.stock_anterior} → ${movimiento.stock_nuevo}.`
       );
       alCerrar();
     },
@@ -126,9 +120,6 @@ export default function MovimientoModal({ variante, tipoInicial = "entrada", alC
           {...form.campo("cantidad")}
         />
         <Campo etiqueta="Motivo" required maxLength={255} contador={255} {...form.campo("motivo")} />
-        {Object.keys(soloErrores(form.errores)).length === 0 && !admin && (
-          <p className={s.tenue}>Los ajustes por conteo los registra el administrador.</p>
-        )}
       </form>
       <div className={s.botones}>
         <Boton variante="fantasma" onClick={cerrar} disabled={registro.isPending}>

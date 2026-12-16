@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ServerCrash } from "lucide-react";
 
 import { reportesApi } from "../../api/endpoints";
+import { SIEMPRE_FRESCO } from "../../api/refresco";
 import Boton from "../../components/ui/Boton";
 import EstadoVacio from "../../components/ui/EstadoVacio";
 import Esqueleto from "../../components/ui/Esqueleto";
@@ -32,7 +33,7 @@ function useReporte(nombre, rango, consulta, habilitada = true) {
     queryKey: ["reportes", nombre, rango],
     queryFn: consulta,
     enabled: habilitada,
-    staleTime: 30_000,
+    ...SIEMPRE_FRESCO,
   });
 }
 

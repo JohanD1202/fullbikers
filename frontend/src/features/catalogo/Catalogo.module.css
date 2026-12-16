@@ -17,6 +17,7 @@
 }
 .enlaceTarjeta {
   display: grid;
+  align-content: start;
   gap: var(--e-3);
   text-decoration: none;
 }
@@ -50,6 +51,7 @@
 }
 .cuerpoTarjeta {
   display: grid;
+  align-content: start;
   gap: 3px;
   padding-inline: var(--e-2);
 }
@@ -64,6 +66,23 @@
   font-variation-settings: "wdth" 100;
   letter-spacing: 0;
   line-height: 1.3;
+}
+.referenciaTarjeta {
+  color: var(--musgo);
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
+}
+/* Dos líneas como máximo: la cuadrícula conserva tarjetas de altura pareja. */
+.descripcionTarjeta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--asfalto-2);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .enlaceTarjeta:hover .nombreTarjeta {
   color: var(--cordillera);

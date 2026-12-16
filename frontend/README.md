@@ -9,16 +9,18 @@ Vista de la aplicación FullBikers. Consume la API Flask del directorio `backend
 | Login, registro con inicio de sesión automático, logout, restaurar la sesión al recargar | RF-06 a RF-09 | `/auth/*` | Implementado y probado |
 | Rutas protegidas por rol; 401 → login; 403 sin cerrar la sesión; 429 con cuenta regresiva | — | — | Implementado y probado |
 | Página principal, búsqueda, filtro por categoría, paginación | RF-01 a RF-04 | `/principal`, `/productos` | Implementado y probado |
-| Detalle de producto con sus variantes | RF-05 | `/productos/{id}` | Implementado y probado |
+| Detalle de producto con sus variantes y su referencia | RF-05 | `/productos/{id}` | Implementado y probado |
 | Carrito, perfil, direcciones | RF-10 a RF-15 | `/carrito*`, `/perfil`, `/direcciones*` | Implementado y probado |
 | Registrar un pedido y ver su detalle | RF-16 a RF-19 | `/pedidos` | Implementado y probado |
 | **Mis pedidos**: historial con filtro por estado y paginación. Solo consulta; el cliente no cancela pedidos | RF-20, RF-21 | `GET /pedidos` | Implementado y probado |
-| **Gestión de pedidos**: bandeja con filtros, detalle, un botón por cada `transiciones_permitidas` y confirmación. La cancelación avisa que el stock se devuelve. Ante un 409 se recarga el estado real | RF-32, RF-33 | `/gestion/pedidos*` | Implementado y probado |
-| **Inventario**: existencias, entradas y salidas, stock bajo con agotados y kárdex con filtros. Los ajustes son solo del administrador | RF-29 a RF-31, RF-34 | `/inventario*` | Implementado y probado |
+| **Gestión de pedidos**: bandeja con filtros, detalle, un botón por cada `transiciones_permitidas` y confirmación; responsable y fecha del último cambio; corrección de la entrega (pendiente o confirmado); archivo y restauración (administrador). La cancelación avisa que el stock se devuelve. Ante un 409 se recarga el estado real | RF-32, RF-33 | `/gestion/pedidos*` | Implementado y probado |
+| **Inventario**: existencias, entradas, salidas y ajustes (empleado y administrador), stock bajo con agotados y kárdex con búsqueda por producto, referencia o SKU | RF-29 a RF-31, RF-34 | `/inventario*` | Implementado y probado |
 | **Productos**: listado, búsqueda y filtros; crear con variantes y stock inicial; editar enviando solo lo que cambió; precio; una imagen por URL con vista previa; activar y desactivar | RF-22 a RF-24, RF-26, RF-28 | `/admin/productos*` | Implementado y probado |
 | **Variantes**: listado general, crear, editar y activar/desactivar desde el producto | RF-27 | `/admin/productos/{id}/variantes`, `/admin/variantes/{id}` | Implementado y probado |
 | **Categorías**: crear, editar, activar y desactivar con confirmación | RF-25 | `/admin/categorias*` | Implementado y probado |
-| **Usuarios**: listado con filtros, crear empleados, cambiar el rol, desactivar y reactivar. Sin acciones sobre la propia cuenta | — | `/admin/usuarios*` | Implementado y probado |
+| **Usuarios**: listado con filtros, crear empleados, editar datos personales, cambiar el rol, desactivar y reactivar. Sin acciones sobre la propia cuenta | — | `/admin/usuarios*` | Implementado y probado |
+| **Direcciones** de cualquier usuario: listado, crear, editar, desactivar y reactivar | — | `/admin/direcciones*` | Implementado y probado |
+| **Registros**: consulta por código (clave primaria) y listado general de las 10 entidades; archivo de carritos cerrados | — | Los de cada entidad (`backend/API.md` §15.4) | Implementado y probado |
 | **Resumen** (estadísticas): indicadores y gráficos con los 8 endpoints de estadísticas | RF-35 | `/reportes/*` | Implementado y probado |
 | **Reportes PDF**: vista previa, descarga y envío por correo a través del backend | RF-35 | `/reportes/{tipo}/pdf`, `/reportes/correo-destino`, `/reportes/enviar` | Implementado y probado. El envío real depende de configurar Resend (§8) |
 
@@ -71,8 +73,8 @@ El menú solo muestra lo que el rol puede usar. Además, cada ruta tiene su guar
 | `/login`, `/registro` | ✔ | — | — | — |
 | `/`, `/productos`, `/productos/:id`, `/cuenta` | → login | ✔ | ✔ (consulta) | ✔ |
 | `/carrito`, `/pedido`, `/pedidos`, `/pedidos/:id` | → login | ✔ | Acceso denegado | ✔ |
-| `/panel/pedidos[/:id]`, `/panel/inventario`, `/panel/stock-bajo`, `/panel/movimientos` | → login | Acceso denegado | ✔ (sin ajustes) | ✔ |
-| `/panel` (resumen), `/panel/productos[/nuevo\|/:id]`, `/panel/variantes`, `/panel/categorias`, `/panel/usuarios`, `/panel/reportes`, `/panel/consultas` | → login | Acceso denegado | Acceso denegado (en `/panel` el empleado va a su bandeja) | ✔ |
+| `/panel/pedidos[/:id]`, `/panel/inventario`, `/panel/stock-bajo`, `/panel/movimientos` | → login | Acceso denegado | ✔ | ✔ |
+| `/panel` (resumen), `/panel/productos[/nuevo\|/:id]`, `/panel/variantes`, `/panel/categorias`, `/panel/usuarios`, `/panel/direcciones`, `/panel/registros`, `/panel/reportes`, `/panel/consultas` | → login | Acceso denegado | Acceso denegado (en `/panel` el empleado va a su bandeja) | ✔ |
 
 El catálogo exige iniciar sesión porque así lo define el backend (HU-01, HU-03 y HU-15). Un visitante sin cuenta solo ve el login y el registro.
 
@@ -98,7 +100,7 @@ El backend debe tener `CORS_ORIGINS=http://localhost:5173`. Abre el frontend com
 | Comando | Qué hace |
 |---|---|
 | `npm run dev` | Servidor de desarrollo |
-| `npm test` | Pruebas (75) |
+| `npm test` | Pruebas (99) |
 | `npm run build` | Compilación de producción en `dist/` |
 
 El proyecto no tiene ESLint ni TypeScript configurados. La verificación consiste en las pruebas y la compilación.
@@ -116,6 +118,7 @@ El proyecto no tiene ESLint ni TypeScript configurados. La verificación consist
   - Un 401 borra el token y lleva al login, salvo que llegue tarde de una sesión anterior: ese 401 se ignora.
   - Un 403 muestra el mensaje sin cerrar la sesión.
 - **Errores.** Se muestra el mensaje de la API. Si la respuesta no trae JSON, se usa un mensaje en español según el código (400, 401, 403, 404, 409, 422, 429, 500, 502, 503 o 504) o se informa la falta de conexión. Los errores `validacion` aparecen junto a su campo, incluidos `variantes[i].campo`.
+- **Datos vigentes** (`api/refresco.js`). Precios, existencias, carrito e informes nunca se dan por válidos desde la caché: se piden al entrar y al volver a la pestaña, y el catálogo además cada 20 s mientras está visible. Toda modificación llama a `refrescarNegocio()`, que vence catálogo, carrito, inventario, pedidos y reportes a la vez.
 - **Envíos duplicados.** Mientras una operación está en curso, su botón queda deshabilitado y las ventanas de confirmación no se pueden cerrar.
 - **Filtros y paginación.** Viven en la URL y usan solo los parámetros de `API.md`.
 - **Stock.** El frontend nunca lo calcula. Tras un movimiento muestra `stock_anterior → stock_nuevo` tal como responde la API.

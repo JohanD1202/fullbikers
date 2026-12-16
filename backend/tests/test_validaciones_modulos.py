@@ -175,10 +175,11 @@ def test_movimiento_invalido(client, cabeceras, cuerpo, campo):
     assert campo in _error(respuesta)["detalles"]["campos"]
 
 
-def test_empleado_no_registra_ajustes(client, cabeceras):
+def test_empleado_autorizado_para_ajustes_y_cliente_no(client, cabeceras):
+    """HU-19 / RF-30: el ajuste del empleado supera autorización y validación (503: sin base en pruebas)."""
     cuerpo = {"id_variante": 1, "tipo": "ajuste", "cantidad": -1, "motivo": "Conteo"}
-    respuesta = client.post("/api/inventario/movimientos", json=cuerpo, headers=cabeceras["empleado"])
-    assert respuesta.status_code == 403
+    assert client.post("/api/inventario/movimientos", json=cuerpo, headers=cabeceras["empleado"]).status_code == 503
+    assert client.post("/api/inventario/movimientos", json=cuerpo, headers=cabeceras["cliente"]).status_code == 403
 
 
 @pytest.mark.parametrize("cuerpo", [{}, {"estado": "perdido"}, {"estado": 3}])

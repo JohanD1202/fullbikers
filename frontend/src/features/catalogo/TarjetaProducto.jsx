@@ -36,6 +36,8 @@ const TarjetaProducto = forwardRef(function TarjetaProducto({ producto, indice =
         <div className={s.cuerpoTarjeta}>
           <p className={s.categoriaTarjeta}>{producto.categoria}</p>
           <h3 className={s.nombreTarjeta}>{producto.nombre}</h3>
+          <p className={s.referenciaTarjeta}>Ref. {producto.referencia}</p>
+          {producto.descripcion && <p className={s.descripcionTarjeta}>{producto.descripcion}</p>}
           <p className={`${s.precio} numero`}>{formatoCOP(producto.precio)}</p>
         </div>
       </Link>

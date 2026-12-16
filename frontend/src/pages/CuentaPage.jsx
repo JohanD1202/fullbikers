@@ -1,5 +1,5 @@
-// Mi cuenta: datos personales (RF-10) y direcciones (RF-11).
-// Empleado: solo consulta (/auth/me); la API le responde 403 en /perfil y /direcciones.
+// Mi cuenta: datos personales (RF-10, todos los roles) y direcciones (RF-11,
+// solo quien compra: la API responde 403 al empleado en /direcciones).
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
@@ -39,9 +39,9 @@ export default function CuentaPage() {
           <h2 id="datos" className={s.subtitulo}>
             Datos personales
           </h2>
-          <p>{comprador ? "Así te contactamos sobre tus pedidos." : "Tu información de acceso. Para modificarla, contacta al administrador."}</p>
+          <p>{comprador ? "Así te contactamos sobre tus pedidos." : "Tu información de contacto y acceso. El rol solo lo cambia el administrador."}</p>
         </div>
-        {comprador ? <FormularioPerfil /> : <DatosSoloLectura usuario={usuario} />}
+        <FormularioPerfil />
       </section>
 
       {comprador && (
@@ -56,23 +56,6 @@ export default function CuentaPage() {
         </section>
       )}
     </div>
-  );
-}
-
-function DatosSoloLectura({ usuario }) {
-  return (
-    <dl className={s.lectura}>
-      {[
-        ["Nombre", `${usuario.nombre} ${usuario.apellido}`],
-        ["Correo electrónico", usuario.correo],
-        ["Teléfono", usuario.telefono || "Sin teléfono"],
-      ].map(([t, v]) => (
-        <div key={t}>
-          <dt>{t}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

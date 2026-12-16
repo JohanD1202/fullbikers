@@ -10,6 +10,7 @@ from models.dinero import a_decimal, serializar_dinero
 ABIERTO = "abierto"
 CONVERTIDO = "convertido"
 ABANDONADO = "abandonado"
+ESTADOS_CARRITO = (ABIERTO, CONVERTIDO, ABANDONADO)
 
 # Motivos por los que un artículo del carrito no puede comprarse ahora.
 PRODUCTO_INACTIVO = "producto_inactivo"

@@ -54,16 +54,23 @@ def test_salida_que_dejaria_stock_negativo_no_modifica_nada(cliente_http, conn, 
     assert _stock(conn, variante) == 3 and _movimientos(conn, variante) == 0
 
 
-def test_ajuste_solo_administrador_y_con_signo(cliente_http, conn, empleado, admin, producto_prueba):
+def test_ajuste_con_signo_de_empleado_y_administrador(cliente_http, conn, empleado, admin, sesion_con_rol,
+                                                      producto_prueba):
+    """HU-19 / RF-30: el empleado también ajusta, con responsable, motivo y sin stock negativo."""
     variante = producto_prueba["A"]  # stock 5
-    denegado = _mover(cliente_http, empleado[0], variante, "ajuste", -2, "Conteo físico")
+    denegado = _mover(cliente_http, sesion_con_rol("cliente")[0], variante, "ajuste", -2, "Conteo físico")
     assert denegado.status_code == 403
     assert _stock(conn, variante) == 5
 
-    negativo = _mover(cliente_http, admin[0], variante, "ajuste", -2, "Conteo físico")
-    assert negativo.status_code == 201
-    assert negativo.get_json()["movimiento"]["cantidad"] == -2
-    assert _stock(conn, variante) == 3
+    negativo = _mover(cliente_http, empleado[0], variante, "ajuste", -2, "Conteo físico")
+    assert negativo.status_code == 201, negativo.get_json()
+    movimiento = negativo.get_json()["movimiento"]
+    assert (movimiento["cantidad"], movimiento["stock_anterior"], movimiento["stock_nuevo"]) == (-2, 5, 3)
+    assert movimiento["usuario"]["id_usuario"] == empleado[1] and movimiento["motivo"] == "Conteo físico"
+    excesivo = _mover(cliente_http, empleado[0], variante, "ajuste", -4, "Conteo físico")
+    assert excesivo.status_code == 409 and _codigo(excesivo) == "stock_insuficiente"
+    assert _mover(cliente_http, empleado[0], variante, "ajuste", 0).status_code == 400
+    assert _stock(conn, variante) == 3 and _movimientos(conn, variante) == 1
     positivo = _mover(cliente_http, admin[0], variante, "ajuste", 7, "Conteo físico")
     assert positivo.get_json()["movimiento"]["stock_nuevo"] == 10
     demasiado = _mover(cliente_http, admin[0], variante, "ajuste", -11, "Conteo físico")
@@ -159,6 +166,45 @@ def test_kardex_filtra_por_variante_y_tipo(cliente_http, admin, producto_prueba)
     vacio = cliente_http.get(f"/api/inventario/movimientos?id_variante={variante}&desde=2000-01-01&hasta=2000-01-31",
                              headers=cabeceras).get_json()
     assert vacio["movimientos"] == [] and vacio["total_resultados"] == 0
+
+
+def test_kardex_busca_por_producto_referencia_o_sku(cliente_http, conn, empleado, producto_prueba):
+    cabeceras, _ = empleado
+    for clave in ("A", "B"):
+        assert _mover(cliente_http, cabeceras, producto_prueba[clave], "entrada", 1).status_code == 201
+    datos = conn.execute("SELECT v.sku, p.referencia, p.nombre FROM variante_producto v JOIN producto p "
+                         "USING (id_producto) WHERE v.id_variante = %s", (producto_prueba["A"],)).fetchone()
+
+    def buscar(texto, **otros):
+        return cliente_http.get("/api/inventario/movimientos", headers=cabeceras,
+                                query_string={"busqueda": texto, **otros}).get_json()
+
+    por_sku = buscar(datos["sku"].lower())
+    assert por_sku["total_resultados"] == 1
+    assert {m["id_variante"] for m in por_sku["movimientos"]} == {producto_prueba["A"]}
+    por_referencia = buscar(datos["referencia"])
+    assert {m["id_variante"] for m in por_referencia["movimientos"]} == {producto_prueba["A"], producto_prueba["B"]}
+    assert por_referencia["total_resultados"] == 2
+    assert buscar(datos["referencia"], tipo="salida")["total_resultados"] == 0
+    assert buscar("%")["total_resultados"] == 0  # los comodines se buscan como texto
+
+
+def test_movimiento_por_id_y_archivado_sin_tocar_stock(cliente_http, conn, empleado, admin, producto_prueba):
+    variante = producto_prueba["A"]
+    id_movimiento = _mover(cliente_http, empleado[0], variante, "entrada", 2).get_json()["movimiento"]["id_movimiento"]
+    ruta = f"/api/inventario/movimientos/{id_movimiento}"
+    consulta = cliente_http.get(ruta, headers=empleado[0])
+    assert consulta.status_code == 200 and consulta.get_json()["movimiento"]["activo"] is True
+    assert cliente_http.get("/api/inventario/movimientos/999999999", headers=empleado[0]).status_code == 404
+
+    assert cliente_http.patch(ruta, headers=empleado[0], json={"activo": False}).status_code == 403
+    assert cliente_http.patch(ruta, headers=admin[0], json={"cantidad": 9}).status_code == 400
+    archivado = cliente_http.patch(ruta, headers=admin[0], json={"activo": False})
+    assert archivado.status_code == 200 and archivado.get_json()["movimiento"]["activo"] is False
+    assert _stock(conn, variante) == 7
+    kardex = cliente_http.get(f"/api/inventario/movimientos?id_variante={variante}", headers=empleado[0]).get_json()
+    assert [m["id_movimiento"] for m in kardex["movimientos"]] == [id_movimiento]  # sigue en el kárdex
+    assert cliente_http.patch(ruta, headers=admin[0], json={"activo": True}).get_json()["movimiento"]["activo"] is True
 
 
 def test_cliente_no_accede_al_inventario(cliente_http, sesion_con_rol, producto_prueba):

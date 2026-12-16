@@ -30,7 +30,7 @@ const POR_PAGINA = 20;
 const TEXTOS = {
   existencias: {
     titulo: "Existencias",
-    descripcion: "Stock actual de cada variante. Registra entradas y salidas; cada movimiento queda en el kárdex.",
+    descripcion: "Stock actual de cada variante. Registra entradas, salidas y ajustes; cada movimiento queda en el kárdex.",
     vacio: "No hay variantes que coincidan",
   },
   "stock-bajo": {

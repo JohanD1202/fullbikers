@@ -95,7 +95,7 @@ def test_sin_autenticacion_401(client, repositorio):
     assert client.patch("/api/perfil", json={"nombre": "Ana"}).status_code == 401
 
 
-@pytest.mark.parametrize("rol, esperado", [(EMPLEADO, 403), (ADMINISTRADOR, 200)])
+@pytest.mark.parametrize("rol, esperado", [(EMPLEADO, 200), (ADMINISTRADOR, 200)])
 def test_roles(app, client, repositorio, rol, esperado):
     usuario = repositorio.agregar("x@ejemplo.com", rol=rol)
     respuesta = _patch(client, cabecera_bearer(crear_token(app, usuario.id_usuario, rol)), {"nombre": "Otro"})

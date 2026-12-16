@@ -32,3 +32,10 @@ class Direccion:
             "codigo_postal": self.codigo_postal,
             "principal": self.principal,
         }
+
+    def to_dict_admin(self, usuario=None):
+        """Vista del administrador: agrega el propietario y el estado."""
+        datos = {**self.to_dict(), "id_usuario": self.id_usuario, "activo": self.activo}
+        if usuario is not None:
+            datos["usuario"] = usuario
+        return datos

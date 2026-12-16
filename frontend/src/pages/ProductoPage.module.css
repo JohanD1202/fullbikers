@@ -53,6 +53,13 @@
   font-size: var(--t-2xl);
   font-weight: 800;
 }
+.referencia {
+  margin-top: calc(var(--e-3) * -1);
+  color: var(--musgo);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .precio {
   font-size: var(--t-xl);
   font-weight: 800;

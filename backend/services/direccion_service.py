@@ -28,7 +28,7 @@ def _no_encontrada():
     return RecursoNoEncontradoError(_MENSAJE_NO_ENCONTRADA, codigo="direccion_no_encontrada")
 
 
-def _validar(datos, parcial):
+def validar(datos, parcial):
     """Valida los campos presentes (o todos los obligatorios si no es parcial)."""
     errores = {}
     limpios = {}
@@ -71,7 +71,7 @@ def obtener(id_usuario, id_direccion):
 def crear(id_usuario, datos):
     validacion.exigir_objeto(datos)
     validacion.rechazar_campos_no_permitidos(datos, CAMPOS)
-    limpios = _validar(datos, parcial=False)
+    limpios = validar(datos, parcial=False)
 
     with database.transaccion() as conn:
         DireccionDAO.bloquear_usuario(conn, id_usuario)
@@ -86,7 +86,7 @@ def actualizar(id_usuario, id_direccion, datos):
     validacion.exigir_objeto(datos)
     validacion.rechazar_campos_no_permitidos(datos, CAMPOS)
     validacion.exigir_algun_campo(datos, CAMPOS)
-    cambios = _validar(datos, parcial=True)
+    cambios = validar(datos, parcial=True)
 
     with database.transaccion() as conn:
         DireccionDAO.bloquear_usuario(conn, id_usuario)

@@ -1,7 +1,7 @@
 # Inventario (RF-29, RF-30, RF-31, RF-34). Roles: empleado y administrador.
 #
-# El empleado consulta existencias y registra entradas y salidas; los ajustes
-# (tipo "ajuste") son exclusivos del administrador (services/inventario_service.py).
+# Empleado y administrador consultan existencias y registran entradas, salidas
+# y ajustes (HU-18, HU-19). Archivar un movimiento es exclusivo del administrador.
 # Contratos: backend/API.md §12.
 from flask import Blueprint, current_app, jsonify, request
 
@@ -10,7 +10,7 @@ from controllers.parametros import (
 )
 from dao.inventario_dao import TIPOS_MOVIMIENTO
 from middleware.auth import requiere_rol, usuario_actual
-from models.usuario import EMPLEADO
+from models.usuario import ADMINISTRADOR, EMPLEADO
 from services import inventario_service as servicio
 
 inventario_bp = Blueprint("inventario", __name__, url_prefix="/api/inventario")
@@ -60,8 +60,24 @@ def listar_movimientos():
         desde=desde, hasta=hasta,
         id_pedido=entero_positivo("id_pedido"),
         pagina=pagina, por_pagina=por_pagina,
+        busqueda=texto_opcional("busqueda", current_app.config["BUSQUEDA_LONGITUD_MAXIMA"]),
     )
     return jsonify(datos), 200
+
+
+@inventario_bp.route("/movimientos/<int:id_movimiento>", methods=["GET"])
+@requiere_rol(EMPLEADO)
+def obtener_movimiento(id_movimiento):
+    return jsonify({"movimiento": servicio.obtener_movimiento(id_movimiento)}), 200
+
+
+@inventario_bp.route("/movimientos/<int:id_movimiento>", methods=["PATCH"])
+@requiere_rol(ADMINISTRADOR)
+def cambiar_activo_movimiento(id_movimiento):
+    """Archiva o restaura un movimiento ({"activo": bool}). No modifica el stock."""
+    movimiento = servicio.cambiar_activo_movimiento(id_movimiento, request.get_json(silent=True),
+                                                    usuario_actual().id_usuario)
+    return jsonify({"movimiento": movimiento}), 200
 
 
 @inventario_bp.route("/movimientos", methods=["POST"])

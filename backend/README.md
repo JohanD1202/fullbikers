@@ -22,7 +22,9 @@ Contratos de la API para el frontend: [`API.md`](API.md).
 | Inventario: entradas, salidas y ajustes con bitácora, existencias, stock bajo y kárdex (`/api/inventario`) (RF-29 a RF-31, RF-34) | Implementado y probado, incluida concurrencia real |
 | Gestión de pedidos por empleados: bandeja, detalle, transiciones de estado y cancelación operativa con devolución de stock (`/api/gestion/pedidos`) (RF-32, RF-33) | Implementado y probado, incluida concurrencia real (cancelaciones dobles; confirmación y cancelación simultáneas) |
 | Reportes y estadísticas para gráficos, resumen por rango de fechas (RF-35), informes PDF y envío por correo (`/api/reportes`) | Implementado y probado (correo por la API HTTP de Resend, simulada en pruebas) |
-| Administración de usuarios: alta de empleados, cambio de rol, activación/desactivación (`/api/admin/usuarios`) | Implementado y probado |
+| Administración de usuarios: alta de empleados, datos personales, cambio de rol, activación/desactivación (`/api/admin/usuarios`) | Implementado y probado |
+| Corrección de la entrega y archivado de pedidos, con responsable y fecha (`/api/gestion/pedidos/{id}`, `/archivo`) | Implementado y probado |
+| Direcciones de cualquier usuario, carritos, líneas de carrito y de pedido para el administrador (`/api/admin/direcciones`, `/carritos`, `/detalles-carrito`, `/detalles-pedido`). Con ellos, las 10 entidades tienen listado general y consulta por clave primaria (API.md §15.4) | Implementado y probado |
 
 Trazabilidad RF-01 a RF-35 y requisitos académicos: [`API.md`](API.md) §2 y §16.
 
@@ -86,6 +88,8 @@ backend/
 │   ├── catalogo_controller.py  # /api/principal, /api/productos (protegidos)
 │   ├── admin_catalogo_controller.py  # /api/admin/categorias, /productos, /variantes
 │   ├── admin_usuario_controller.py   # /api/admin/usuarios
+│   ├── admin_direccion_controller.py # /api/admin/direcciones (cualquier usuario)
+│   ├── admin_carrito_controller.py   # /api/admin/carritos, /api/admin/detalles-carrito
 │   ├── inventario_controller.py      # /api/inventario (existencias, stock bajo, movimientos)
 │   ├── gestion_pedidos_controller.py # /api/gestion/pedidos (empleado y administrador)
 │   ├── reporte_controller.py         # /api/reportes (estadísticas, PDF, correo)
@@ -96,12 +100,13 @@ backend/
 │   ├── limitador_intentos.py   # Intentos fallidos de login (en memoria)
 │   ├── perfil_service.py, direccion_service.py, carrito_service.py, pedido_service.py
 │   ├── admin_catalogo_service.py, admin_usuario_service.py
+│   ├── admin_direccion_service.py, admin_carrito_service.py
 │   ├── inventario_service.py, gestion_pedidos_service.py
 │   ├── reporte_service.py, pdf_service.py (fpdf2), correo_service.py (API de Resend)
 │   ├── validacion.py, paginacion.py  # Validación común de cuerpos JSON y paginación
 │   └── catalogo_service.py
 ├── dao/{producto_dao.py, usuario_dao.py, direccion_dao.py, carrito_dao.py, pedido_dao.py, inventario_dao.py,
-│        categoria_dao.py, producto_admin_dao.py, reporte_dao.py}
+│        categoria_dao.py, producto_admin_dao.py, carrito_admin_dao.py, reporte_dao.py}
 ├── models/{producto.py, usuario.py, direccion.py, carrito.py, pedido.py, dinero.py}
 ├── middleware/
 │   ├── error_handlers.py
@@ -157,9 +162,9 @@ Se definen en `backend/.env` (excluido de Git) a partir de [`.env.example`](.env
 | `CORS_ORIGINS` | Sí en producción | Orígenes del frontend separados por comas; `*` no se admite en producción |
 | `DB_POOL_MIN_SIZE` / `DB_POOL_MAX_SIZE` | No (0 / 5) | Tamaño del pool por proceso |
 | `DB_CONNECT_TIMEOUT` | No (10) | Segundos para conectar u obtener conexión del pool |
+| `DB_HEALTH_TIMEOUT` | No (3) | Segundos máximos que `GET /api/health/db` espera una conexión (1–10). Menor que el health check de Render (5 s) |
 | `PORT` | No (5000) | Puerto de `python app.py` y de Gunicorn en Render |
 | `LOG_LEVEL` | No (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `DB_DIAGNOSTICS_ENABLED` | No (`false`) | **Temporal.** Con `true`, cada proceso registra una vez líneas `[DB_DIAGNOSTICS]` (conexión directa de solo lectura, resumen de `DATABASE_URL` sin secretos y estado del pool). Ver `config/diagnostico_db.py`. Volver a `false` al terminar. |
 | `RESEND_API_KEY` | No | Clave de API de Resend (`re_...`) para enviar informes PDF. **Secreto**: solo en `.env` / panel de Render |
 | `MAIL_FROM` | No | Remitente en un dominio verificado en Resend, p. ej. `FullBikers <informes@notificaciones.su-dominio.com>`. Sin `RESEND_API_KEY`, `MAIL_FROM` o `MAIL_TO`, `POST /api/reportes/enviar` responde `503 correo_no_configurado` |
 | `MAIL_TO` | No | **Destinatario único** de todos los informes PDF (un correo; se normaliza a minúsculas; formato inválido impide arrancar). El backend ignora cualquier destinatario enviado por el cliente |
@@ -308,7 +313,7 @@ Remove-Item -Recurse -Force $tmp
 
 Las pruebas de integración verifican: permisos efectivos de `fullbikers_app` (sin `DELETE`, `TRUNCATE` ni DDL; privilegios heredados de `PUBLIC`), columnas de identidad, restricciones e integridad referencial, precisión de precios, consultas reales del catálogo (búsqueda, filtros, paginación, stock, exclusión de inactivos) y los flujos completos de registro, login, autorización, logout y comandos de consola. Desde la entrega final también: administración de catálogo (atomicidad al crear productos con variantes, unicidad, borrado lógico), movimientos de inventario (stock nunca negativo, reversión ante fallos, dos salidas simultáneas sobre la misma variante), historial de pedidos, transiciones de estado (válidas e inválidas, cancelaciones simultáneas que devuelven el stock una sola vez, confirmación y cancelación simultáneas), reportes con y sin resultados, PDF generados con datos reales y envío por correo con la API de Resend simulada (nunca se envían correos reales en las pruebas).
 
-**Resultado de la última ejecución (2026-12-12, Windows, Python 3.14.3, PostgreSQL 18 local):** `736 passed` (535 unitarias + 201 de integración). Unitarias solas: `535 passed`.
+**Resultado de la última ejecución (2026-12-15, Windows, Python 3.14.3, PostgreSQL 18 local):** `829 passed` (607 unitarias + 222 de integración). Unitarias solas: `607 passed`.
 
 **Consejo:** use siempre una base recién creada para las pruebas de integración (paso 5 y repetir 1-3). Las pruebas desactivan al terminar los productos y categorías que crean, pero no pueden borrar filas.
 
@@ -323,7 +328,7 @@ Antes de abrir un Pull Request: pruebas unitarias en verde, la API arranca con `
 | Rol funcional (columna `usuario.rol`) | Responsabilidades | RF de referencia |
 |---|---|---|
 | `cliente` | Registrarse; iniciar/cerrar sesión; catálogo, búsqueda, filtro y detalle; datos personales; direcciones; carrito; pedidos; historial y estado de sus pedidos | RF-01–RF-21 |
-| `empleado` | Iniciar/cerrar sesión; **consultar el catálogo** (productos y variantes para verificar pedidos e inventario); consultar, verificar y confirmar pedidos y actualizar sus estados; inventario; alertas de stock bajo | RF-01–RF-05 (consulta), RF-08, RF-09, RF-29–RF-34 |
+| `empleado` | Iniciar/cerrar sesión; **consultar el catálogo** (productos y variantes para verificar pedidos e inventario); datos personales propios; consultar, verificar, confirmar y corregir pedidos y actualizar sus estados; inventario (entradas, salidas y ajustes); alertas de stock bajo | RF-01–RF-05 (consulta), RF-08, RF-09, RF-29–RF-34 |
 | `administrador` | Todo lo anterior; administrar usuarios, productos, categorías, variantes, precios e imágenes; reportes | Todos |
 
 Los roles técnicos de PostgreSQL son otra cosa: la API se conecta siempre como `fullbikers_app` (sin DDL ni DELETE). Ser administrador de la tienda **no** otorga privilegios de base de datos.

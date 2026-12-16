@@ -11,6 +11,7 @@ import { AlertTriangle, CheckCircle2, ClipboardList, Download, Mail, Package, Tr
 
 import { guardarArchivo } from "../../api/client";
 import { reportesApi } from "../../api/endpoints";
+import { SIEMPRE_FRESCO } from "../../api/refresco";
 import Boton from "../../components/ui/Boton";
 import Esqueleto from "../../components/ui/Esqueleto";
 import Modal from "../../components/ui/Modal";
@@ -136,13 +137,13 @@ function VistaPrevia({ tipo, rango }) {
     queryKey: ["reportes", tipo === "pedidos" ? "resumen" : tipo === "ventas" ? "ventas-preview" : "inventario", tipo === "inventario" ? {} : rango],
     queryFn: () =>
       tipo === "pedidos" ? reportesApi.resumenPedidos(rango) : tipo === "ventas" ? reportesApi.ventas({ ...rango, agrupacion: "dia" }) : reportesApi.inventario(),
-    staleTime: 30_000,
+    ...SIEMPRE_FRESCO,
   });
   const secundaria = useQuery({
     queryKey: ["reportes", tipo === "ventas" ? "productos-preview" : "movimientos", rango],
     queryFn: () => (tipo === "ventas" ? reportesApi.productosMasVendidos({ ...rango, limite: 5 }) : reportesApi.movimientosInventario(rango)),
     enabled: tipo !== "pedidos",
-    staleTime: 30_000,
+    ...SIEMPRE_FRESCO,
   });
 
   if (principal.isPending) return <Esqueleto alto="160px" />;

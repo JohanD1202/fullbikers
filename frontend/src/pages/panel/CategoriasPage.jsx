@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, FolderTree, Plus, ServerCrash } from "lucide-react";
 
 import { adminCatalogoApi } from "../../api/endpoints";
+import { refrescarNegocio } from "../../api/refresco";
 import Boton from "../../components/ui/Boton";
 import Campo from "../../components/ui/Campo";
 import Confirmacion from "../../components/ui/Confirmacion";
@@ -40,7 +41,7 @@ export default function CategoriasPage() {
   const estado = useMutation({
     mutationFn: ({ id_categoria, activo }) => adminCatalogoApi.actualizarCategoria(id_categoria, { activo }),
     onSuccess: ({ categoria }) => {
-      refrescar(clienteQuery);
+      refrescarNegocio(clienteQuery);
       setCambiandoEstado(null);
       avisar(`Categoría «${categoria.nombre}» ${categoria.activo ? "activada" : "desactivada"}.`);
     },
@@ -152,13 +153,6 @@ export default function CategoriasPage() {
   );
 }
 
-function refrescar(clienteQuery) {
-  clienteQuery.invalidateQueries({ queryKey: ["admin-categorias"] });
-  clienteQuery.invalidateQueries({ queryKey: ["admin-productos"] });
-  clienteQuery.invalidateQueries({ queryKey: ["principal"] });
-  clienteQuery.invalidateQueries({ queryKey: ["productos"] });
-}
-
 function FormularioCategoria({ categoria, alCerrar }) {
   const nueva = !categoria.id_categoria;
   const inicial = { nombre: categoria.nombre ?? "", descripcion: categoria.descripcion ?? "" };
@@ -177,7 +171,7 @@ function FormularioCategoria({ categoria, alCerrar }) {
       return adminCatalogoApi.actualizarCategoria(categoria.id_categoria, cambios);
     },
     onSuccess: ({ categoria: guardada }) => {
-      refrescar(clienteQuery);
+      refrescarNegocio(clienteQuery);
       avisar(nueva ? `Categoría «${guardada.nombre}» creada.` : "Cambios guardados.");
       alCerrar();
     },
