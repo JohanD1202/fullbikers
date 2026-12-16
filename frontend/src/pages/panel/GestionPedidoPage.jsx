@@ -7,6 +7,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, PackageSearch, ServerCrash } from "lucide-react";
 
 import { gestionPedidosApi } from "../../api/endpoints";
+import { refrescarNegocio } from "../../api/refresco";
+import { useAuth } from "../../auth/AuthContext";
 import Boton from "../../components/ui/Boton";
 import Confirmacion from "../../components/ui/Confirmacion";
 import EstadoVacio from "../../components/ui/EstadoVacio";
@@ -14,9 +16,11 @@ import Insignia from "../../components/ui/Insignia";
 import PantallaCarga from "../../components/ui/PantallaCarga";
 import { useAvisos } from "../../components/ui/Avisos";
 import EncabezadoPanel from "../../features/panel/EncabezadoPanel";
+import CorregirPedidoModal from "../../features/pedidos/CorregirPedidoModal";
 import InsigniaEstado from "../../features/pedidos/InsigniaEstado";
 import { ACCION_ESTADO, nombreEstado } from "../../utils/estados";
 import { describirVariante, formatoCOP, formatoFecha, plural } from "../../utils/format";
+import { esAdministrador, NOMBRE_ROL } from "../../utils/roles";
 import s from "../../features/panel/Panel.module.css";
 
 export default function GestionPedidoPage() {
@@ -24,6 +28,10 @@ export default function GestionPedidoPage() {
   const idValido = /^\d+$/.test(id ?? "");
   const clienteQuery = useQueryClient();
   const { avisar } = useAvisos();
+  const { usuario } = useAuth();
+  const admin = esAdministrador(usuario);
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [archivando, setArchivando] = useState(false);
   const [solicitado, setSolicitado] = useState(null);
   const [conflicto, setConflicto] = useState(null);
 
@@ -39,8 +47,7 @@ export default function GestionPedidoPage() {
     mutationFn: (estado) => gestionPedidosApi.cambiarEstado(id, estado),
     onSuccess: ({ pedido: actualizado }) => {
       clienteQuery.setQueryData(["gestion-pedido", id], actualizado);
-      clienteQuery.invalidateQueries({ queryKey: ["gestion-pedidos"] });
-      clienteQuery.invalidateQueries({ queryKey: ["inventario"] });
+      refrescarNegocio(clienteQuery);
       setSolicitado(null);
       setConflicto(null);
       avisar(
@@ -53,6 +60,31 @@ export default function GestionPedidoPage() {
       setSolicitado(null);
       if (e.status === 409) {
         // El estado cambió (otro empleado) o la transición no es válida: se muestra el real.
+        setConflicto(e.message);
+        refetch();
+      } else {
+        avisar(e.message, { tipo: "error" });
+      }
+    },
+  });
+
+  /** Corrección o archivado aplicados: la respuesta de la API ya trae el pedido vigente. */
+  const aplicar = (actualizado, mensaje) => {
+    clienteQuery.setQueryData(["gestion-pedido", id], actualizado);
+    refrescarNegocio(clienteQuery);
+    setConflicto(null);
+    avisar(mensaje);
+  };
+
+  const archivo = useMutation({
+    mutationFn: (activo) => gestionPedidosApi.cambiarArchivo(id, activo),
+    onSuccess: ({ pedido: p }) => {
+      setArchivando(false);
+      aplicar(p, `Pedido #${p.id_pedido} ${p.activo ? "restaurado" : "archivado"}.`);
+    },
+    onError: (e) => {
+      setArchivando(false);
+      if (e.status === 409) {
         setConflicto(e.message);
         refetch();
       } else {
@@ -83,6 +115,8 @@ export default function GestionPedidoPage() {
   const transiciones = pedido.transiciones_permitidas ?? [];
   const avances = transiciones.filter((t) => t !== "cancelado");
   const puedeCancelar = transiciones.includes("cancelado");
+  const archivado = pedido.activo === false;
+  const responsable = pedido.actualizado_por;
 
   return (
     <div className={s.pagina}>
@@ -103,6 +137,16 @@ export default function GestionPedidoPage() {
                 Cancelar pedido
               </Boton>
             )}
+            {pedido.editable && (
+              <Boton variante="secundario" onClick={() => setCorrigiendo(true)} disabled={cambio.isPending}>
+                Corregir entrega
+              </Boton>
+            )}
+            {admin && (pedido.archivable || archivado) && (
+              <Boton variante="secundario" onClick={() => setArchivando(true)} disabled={archivo.isPending}>
+                {archivado ? "Restaurar pedido" : "Archivar pedido"}
+              </Boton>
+            )}
           </>
         }
       >
@@ -115,7 +159,13 @@ export default function GestionPedidoPage() {
           <span>{conflicto} Se muestra el estado actual del pedido.</span>
         </div>
       )}
-      {transiciones.length === 0 && (
+      {archivado && (
+        <div className={`${s.alerta} ${s.alertaAviso}`} role="status">
+          <Info size={18} aria-hidden />
+          <span>Este pedido está archivado: no aparece en la bandeja ni en el historial del cliente. Restáuralo para volver a mostrarlo.</span>
+        </div>
+      )}
+      {!archivado && transiciones.length === 0 && (
         <div className={`${s.alerta} ${s.alertaInfo}`} role="status">
           <Info size={18} aria-hidden />
           <span>Este pedido está en un estado final ({nombreEstado(pedido.estado)}): no admite más cambios.</span>
@@ -132,7 +182,11 @@ export default function GestionPedidoPage() {
             </div>
             <div>
               <dt>Última actualización</dt>
-              <dd>{formatoFecha(pedido.fecha_actualizacion)}</dd>
+              <dd>{formatoFecha(pedido.fecha_actualizacion ?? pedido.fecha)}</dd>
+            </div>
+            <div>
+              <dt>Responsable del último cambio</dt>
+              <dd>{responsable ? `${responsable.nombre} (${NOMBRE_ROL[responsable.rol] ?? responsable.rol})` : "Sin cambios desde el registro"}</dd>
             </div>
             <div>
               <dt>Puede pasar a</dt>
@@ -235,6 +289,38 @@ export default function GestionPedidoPage() {
         </dl>
         <p className={s.tenue}>Precios históricos: los del momento de la compra.</p>
       </section>
+
+      {corrigiendo && (
+        <CorregirPedidoModal
+          pedido={pedido}
+          alCerrar={() => setCorrigiendo(false)}
+          alGuardar={(p) => {
+            setCorrigiendo(false);
+            aplicar(p, `Entrega del pedido #${p.id_pedido} corregida.`);
+          }}
+          alConflicto={(mensaje) => {
+            setCorrigiendo(false);
+            setConflicto(mensaje);
+            refetch();
+          }}
+        />
+      )}
+
+      <Confirmacion
+        abierto={archivando}
+        titulo={`¿${archivado ? "Restaurar" : "Archivar"} el pedido #${pedido.id_pedido}?`}
+        textoConfirmar={archivado ? "Restaurar" : "Archivar"}
+        cargando={archivo.isPending}
+        alConfirmar={() => archivo.mutate(archivado)}
+        alCerrar={() => setArchivando(false)}
+      >
+        <p>
+          {archivado
+            ? "Volverá a aparecer en la bandeja y en el historial del cliente."
+            : "Dejará de aparecer en la bandeja y en el historial del cliente. No se borra: podrás restaurarlo con el filtro «Archivados»."}
+        </p>
+        <p>El estado, los importes y el inventario no cambian. Quedarás registrado como responsable.</p>
+      </Confirmacion>
 
       <Confirmacion
         abierto={solicitado !== null}

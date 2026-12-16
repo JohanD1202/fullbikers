@@ -30,6 +30,8 @@ const ProductosPage = lazy(() => import("./pages/panel/ProductosPage"));
 const ProductoFormPage = lazy(() => import("./pages/panel/ProductoFormPage"));
 const CategoriasPage = lazy(() => import("./pages/panel/CategoriasPage"));
 const UsuariosPage = lazy(() => import("./pages/panel/UsuariosPage"));
+const DireccionesPage = lazy(() => import("./pages/panel/DireccionesPage"));
+const RegistrosPage = lazy(() => import("./pages/panel/RegistrosPage"));
 const ReportesPage = lazy(() => import("./pages/panel/ReportesPage"));
 const ConsultasPage = lazy(() => import("./pages/panel/ConsultasPage"));
 
@@ -82,6 +84,8 @@ export default function App() {
                   <Route path="variantes" element={<ExistenciasPage key="variantes" modo="variantes" />} />
                   <Route path="categorias" element={<CategoriasPage />} />
                   <Route path="usuarios" element={<UsuariosPage />} />
+                  <Route path="direcciones" element={<DireccionesPage />} />
+                  <Route path="registros" element={<RegistrosPage />} />
                   <Route path="reportes" element={<ReportesPage />} />
                   <Route path="consultas" element={<ConsultasPage />} />
                 </Route>

@@ -192,7 +192,7 @@ Clave alterna `UNIQUE (id_direccion, id_usuario)`: la usa la FK compuesta de `pe
 | direccion_entrega | VARCHAR(150) | No | — | **Nueva**: copia histórica |
 | complemento_entrega | VARCHAR(100) | Sí | — | **Nueva**: copia histórica |
 | codigo_postal_entrega | VARCHAR(10) | Sí | — | **Nueva**: copia histórica |
-| fecha_actualizacion | TIMESTAMPTZ | No | `CURRENT_TIMESTAMP` | **Nueva**: último cambio de estado (HU12); ≥ fecha |
+| fecha_actualizacion | TIMESTAMPTZ | No | `CURRENT_TIMESTAMP` | **Nueva**: último cambio de estado, corrección de la entrega o archivado (HU12); ≥ fecha |
 | id_usuario_actualizacion | INTEGER | Sí | — | **Nueva**: FK → usuario; responsable del último cambio (RNF16). Obligatoria si `estado <> 'pendiente'` |
 | activo | BOOLEAN | No | `TRUE` | No equivale a cancelar |
 
@@ -409,9 +409,9 @@ Nivel de aislamiento recomendado: el predeterminado de PostgreSQL (`READ COMMITT
 | variante_producto | No se puede seleccionar ni vender. Su stock se conserva (para reactivar o ajustar). Una variante inactiva sigue ocupando su combinación talla/color/compatibilidad y su SKU: para "volver a crearla", reactivarla. |
 | usuario | No puede iniciar sesión (verificar `activo` en el login). Sus pedidos, direcciones y movimientos se conservan. Es recomendable marcar su carrito abierto como `abandonado`. |
 | direccion | No se ofrece para nuevos pedidos; antes de desactivarla, quitar `principal`. Los pedidos anteriores conservan su copia. |
-| carrito / detalle_carrito | Retirar un artículo = `activo = false` en la línea (RF-14). |
+| carrito / detalle_carrito | Retirar un artículo = `activo = false` en la línea (RF-14). El administrador solo archiva carritos convertidos o abandonados. |
 | pedido | Solo ocultamiento administrativo. **Cancelar no es desactivar**: se usa `estado = 'cancelado'`. |
-| detalle_pedido | En operación normal nunca se desactiva. |
+| detalle_pedido | Solo cambia junto con su pedido, al archivarlo o restaurarlo. |
 | movimiento_inventario | **No modifica el stock ni anula el movimiento.** La trazabilidad, el kárdex y las consultas de integridad usan **todos** los movimientos, activos o no. Para corregir, registrar un `ajuste`. |
 
 ## 10. Decisiones técnicas
@@ -421,7 +421,7 @@ Nivel de aislamiento recomendado: el predeterminado de PostgreSQL (`READ COMMITT
 3. **FK compuestas en lugar de triggers** para "la dirección es del mismo usuario", "la variante es del producto" y "el movimiento corresponde a una línea del pedido".
 4. **Descuento de stock al registrar el pedido (D2)**, devolución al cancelar; la confirmación del empleado no toca el inventario.
 5. **Copia histórica de la dirección en `pedido` (D4, O3).** Desnormalización intencional: el pedido debe reflejar dónde se entregó aunque el cliente edite o desactive su dirección. `id_direccion` se conserva como referencia. Esta copia no viola el propósito de 3FN porque representa un hecho distinto (la dirección *en el momento del pedido*), no un dato derivable del estado actual.
-6. **Solo el último cambio de estado (D5)**: `fecha_actualizacion` e `id_usuario_actualizacion`. Sin tabla de historial.
+6. **Solo el último cambio del pedido (D5)**: `fecha_actualizacion` e `id_usuario_actualizacion`. Sin tabla de historial. Corregir la entrega o archivar también los actualiza, porque son modificaciones con responsable.
 7. **`stock_anterior` / `stock_nuevo` e `id_pedido` en movimientos (D6, O1, O2)** con `CHECK` de coherencia.
 8. **`stock_minimo` por variante (D7)**, predeterminado 5.
 9. **`detalle_pedido.subtotal` como columna generada `STORED`** (en PostgreSQL 18 el valor predeterminado sería `VIRTUAL`; se declara `STORED` explícitamente para que el valor quede persistido y sea indexable).

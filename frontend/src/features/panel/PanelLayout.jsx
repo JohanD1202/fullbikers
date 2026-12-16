@@ -4,7 +4,7 @@
 import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router";
 import {
-  BarChart3, Boxes, ClipboardList, FileText, FolderTree, History, LayoutDashboard, Package, Search, TriangleAlert, Users, Warehouse,
+  BarChart3, Boxes, ClipboardList, FileText, FolderTree, History, LayoutDashboard, MapPin, Package, Search, TableProperties, TriangleAlert, Users, Warehouse,
 } from "lucide-react";
 
 import { useAuth } from "../../auth/AuthContext";
@@ -24,6 +24,8 @@ export const SECCIONES = [
   { grupo: "Administración", to: "/panel/reportes", texto: "Reportes", icono: FileText, admin: true },
   { grupo: "Administración", to: "/panel/consultas", texto: "Consultas", icono: Search, admin: true },
   { grupo: "Administración", to: "/panel/usuarios", texto: "Usuarios", icono: Users, admin: true },
+  { grupo: "Administración", to: "/panel/direcciones", texto: "Direcciones", icono: MapPin, admin: true },
+  { grupo: "Administración", to: "/panel/registros", texto: "Registros", icono: TableProperties, admin: true },
 ];
 
 export default function PanelLayout() {

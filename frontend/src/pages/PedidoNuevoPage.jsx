@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, MapPin, Plus } from "lucide-react";
 
 import { pedidosApi } from "../api/endpoints";
+import { refrescarNegocio } from "../api/refresco";
 import { CLAVE_CARRITO, useCarrito } from "../features/carrito/useCarrito";
 import { CLAVE_DIRECCIONES, useDirecciones } from "../features/direcciones/useDirecciones";
 import FormularioDireccion from "../features/direcciones/FormularioDireccion";
@@ -86,8 +87,7 @@ export default function PedidoNuevoPage() {
       const { pedido } = await pedidosApi.registrar({ id_direccion: direccion.id_direccion, observaciones: observaciones.trim() });
       enviado.current = true;
       // El carrito quedó convertido: el siguiente GET devuelve uno vacío.
-      clienteQuery.invalidateQueries({ queryKey: CLAVE_CARRITO });
-      ["producto", "productos", "principal"].forEach((k) => clienteQuery.invalidateQueries({ queryKey: [k] }));
+      refrescarNegocio(clienteQuery);
       navegar(`/pedidos/${pedido.id_pedido}`, { replace: true, state: { pedido, recienCreado: true } });
     } catch (e) {
       setEnviando(false);

@@ -39,21 +39,6 @@ def _entero(nombre, predeterminado, minimo, maximo):
     return numero
 
 
-_VERDADEROS = {"1", "true", "yes", "si", "sí", "on"}
-_FALSOS = {"0", "false", "no", "off"}
-
-
-def _bandera(nombre, predeterminado=False):
-    valor = _texto(nombre)
-    if valor is None:
-        return predeterminado
-    if valor.lower() in _VERDADEROS:
-        return True
-    if valor.lower() in _FALSOS:
-        return False
-    raise ConfiguracionInvalidaError(f"{nombre} debe ser true o false.")
-
-
 _PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -101,8 +86,9 @@ class BaseConfig:
         self.DB_POOL_MAX_SIZE = _entero("DB_POOL_MAX_SIZE", 5, 1, 20)
         self.DB_CONNECT_TIMEOUT = _entero("DB_CONNECT_TIMEOUT", 10, 1, 60)
         self.LOG_LEVEL = (_texto("LOG_LEVEL", "INFO")).upper()
-        # Diagnóstico TEMPORAL de la conexión a PostgreSQL (config/diagnostico_db.py).
-        self.DB_DIAGNOSTICS_ENABLED = _bandera("DB_DIAGNOSTICS_ENABLED", False)
+        # Espera máxima de GET /api/health/db por una conexión (más corta que
+        # el health check de Render, 5 s). El resto de la API usa DB_CONNECT_TIMEOUT.
+        self.DB_HEALTH_TIMEOUT = _entero("DB_HEALTH_TIMEOUT", 3, 1, 10)
         # Correo para el envío de informes PDF mediante la API HTTP de Resend
         # (opcional: sin RESEND_API_KEY, MAIL_FROM y MAIL_TO el envío responde 503
         # correo_no_configurado; el resto de la API funciona igual).

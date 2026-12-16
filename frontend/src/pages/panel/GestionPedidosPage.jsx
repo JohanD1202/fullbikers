@@ -5,9 +5,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ClipboardList, ServerCrash } from "lucide-react";
 
 import { gestionPedidosApi } from "../../api/endpoints";
+import { useAuth } from "../../auth/AuthContext";
 import Boton from "../../components/ui/Boton";
 import Campo from "../../components/ui/Campo";
 import EstadoVacio from "../../components/ui/EstadoVacio";
+import Insignia from "../../components/ui/Insignia";
 import Seleccion from "../../components/ui/Seleccion";
 import PantallaCarga from "../../components/ui/PantallaCarga";
 import Paginacion from "../../features/catalogo/Paginacion";
@@ -17,13 +19,18 @@ import useFiltrosUrl, { useBusquedaDiferida } from "../../features/panel/useFilt
 import InsigniaEstado from "../../features/pedidos/InsigniaEstado";
 import { ESTADOS_PEDIDO, nombreEstado } from "../../utils/estados";
 import { formatoCOP, formatoFechaHora, plural } from "../../utils/format";
+import { esAdministrador } from "../../utils/roles";
 import s from "../../features/panel/Panel.module.css";
 
 const POR_PAGINA = 15;
+const ARCHIVO = { archivados: "Archivados", todos: "Vigentes y archivados" };
 
 export default function GestionPedidosPage() {
+  const { usuario } = useAuth();
+  const admin = esAdministrador(usuario);
   const { leer, actualizar, pagina, limpiar, hayFiltros } = useFiltrosUrl();
   const estado = ESTADOS_PEDIDO.includes(leer("estado")) ? leer("estado") : "";
+  const archivo = admin && ARCHIVO[leer("archivo")] ? leer("archivo") : "";
   const desde = leer("desde");
   const hasta = leer("hasta");
   const busqueda = leer("busqueda").slice(0, 100);
@@ -31,8 +38,8 @@ export default function GestionPedidosPage() {
   const rangoInvalido = desde && hasta && desde > hasta;
 
   const { data, isPending, isError, error, refetch, isPlaceholderData } = useQuery({
-    queryKey: ["gestion-pedidos", { estado, desde, hasta, busqueda, pagina }],
-    queryFn: ({ signal }) => gestionPedidosApi.listar({ estado, desde, hasta, busqueda, pagina, por_pagina: POR_PAGINA }, signal),
+    queryKey: ["gestion-pedidos", { estado, desde, hasta, busqueda, archivo, pagina }],
+    queryFn: ({ signal }) => gestionPedidosApi.listar({ estado, desde, hasta, busqueda, archivo, pagina, por_pagina: POR_PAGINA }, signal),
     placeholderData: keepPreviousData,
     enabled: !rangoInvalido,
   });
@@ -58,6 +65,14 @@ export default function GestionPedidosPage() {
           onChange={(e) => actualizar({ estado: e.target.value })}
           opciones={[{ valor: "", texto: "Todos" }, ...ESTADOS_PEDIDO.map((e) => ({ valor: e, texto: nombreEstado(e) }))]}
         />
+        {admin && (
+          <Seleccion
+            etiqueta="Archivo"
+            value={archivo}
+            onChange={(e) => actualizar({ archivo: e.target.value })}
+            opciones={[{ valor: "", texto: "Vigentes" }, ...Object.entries(ARCHIVO).map(([valor, t]) => ({ valor, texto: t }))]}
+          />
+        )}
         <RangoFechas desde={desde} hasta={hasta} alCambiar={(r) => actualizar(r)} error={error?.detalles?.parametro === "desde" ? error.message : null} />
         {hayFiltros && (
           <Boton className={s.filtroBoton} variante="fantasma" tamano="sm" onClick={limpiar}>
@@ -101,7 +116,7 @@ export default function GestionPedidosPage() {
               </thead>
               <tbody>
                 {data.pedidos.map((p) => (
-                  <tr key={p.id_pedido}>
+                  <tr key={p.id_pedido} className={p.activo === false ? s.filaInactiva : ""}>
                     <td data-etiqueta="Pedido"><strong>#{p.id_pedido}</strong></td>
                     <td data-etiqueta="Fecha">{formatoFechaHora(p.fecha)}</td>
                     <td data-etiqueta="Cliente">
@@ -113,7 +128,9 @@ export default function GestionPedidosPage() {
                     <td data-etiqueta="Entrega">{p.municipio_entrega}</td>
                     <td data-etiqueta="Unidades" className={s.num}>{p.cantidad_unidades}</td>
                     <td data-etiqueta="Total" className={s.num}>{formatoCOP(p.total)}</td>
-                    <td data-etiqueta="Estado"><InsigniaEstado estado={p.estado} /></td>
+                    <td data-etiqueta="Estado">
+                      <InsigniaEstado estado={p.estado} /> {p.activo === false && <Insignia>Archivado</Insignia>}
+                    </td>
                     <td data-etiqueta="">
                       <div className={s.accionesFila}>
                         <Link className={s.enlace} to={`/panel/pedidos/${p.id_pedido}`} aria-label={`Ver detalle del pedido ${p.id_pedido}`}>

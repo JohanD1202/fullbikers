@@ -4,8 +4,11 @@
 # Convenciones:
 #   * Rango de fechas [desde, hasta] inclusive, en la hora de Colombia
 #     (America/Bogota); las fechas se agrupan también en esa zona.
-#   * "Ventas" = pedidos activos NO cancelados (pendiente a entregado). Los
-#     importes salen de pedido.total y detalle_pedido.subtotal (históricos).
+#   * "Ventas" = pedidos NO cancelados (pendiente a entregado). Los importes
+#     salen de pedido.total y detalle_pedido.subtotal (históricos).
+#   * Los pedidos ARCHIVADOS (activo = false, junto con sus detalles) siguen
+#     contando: archivar solo los oculta de las vistas operativas y no cambia
+#     la historia comercial (ventas, unidades, clientes).
 #   * Las series temporales incluyen los periodos sin datos con valor 0
 #     (generate_series), listas para graficar sin huecos.
 #   * Nunca se inventan datos: sin registros, los totales son 0 y las listas vacías.
@@ -16,7 +19,7 @@ ZONA = "America/Bogota"
 _RANGO = (f"p.fecha >= (%(desde)s::date)::timestamp AT TIME ZONE '{ZONA}' "
           f"AND p.fecha < ((%(hasta)s::date) + 1)::timestamp AT TIME ZONE '{ZONA}'")
 _RANGO_MOV = _RANGO.replace("p.fecha", "m.fecha")
-_VENTA = "p.activo AND p.estado <> 'cancelado'"
+_VENTA = "p.estado <> 'cancelado'"
 AGRUPACIONES = {"dia": "day", "semana": "week", "mes": "month"}
 
 
@@ -39,7 +42,7 @@ class ReporteDAO:
                        coalesce(avg(p.total) FILTER (WHERE p.estado <> 'cancelado'), 0) AS ticket_promedio,
                        count(DISTINCT p.id_usuario) AS clientes_distintos
                 FROM pedido p
-                WHERE p.activo AND {_RANGO};
+                WHERE {_RANGO};
                 """,
                 {"desde": desde, "hasta": hasta},
             )
@@ -48,7 +51,7 @@ class ReporteDAO:
                 f"""
                 SELECT coalesce(sum(d.cantidad), 0) AS unidades
                 FROM detalle_pedido d JOIN pedido p ON p.id_pedido = d.id_pedido
-                WHERE d.activo AND {_VENTA} AND {_RANGO};
+                WHERE {_VENTA} AND {_RANGO};
                 """,
                 {"desde": desde, "hasta": hasta},
             )
@@ -72,7 +75,7 @@ class ReporteDAO:
                 f"""
                 SELECT e.estado, count(p.id_pedido) AS cantidad, coalesce(sum(p.total), 0) AS total
                 FROM unnest(%(estados)s::text[]) WITH ORDINALITY AS e(estado, orden)
-                LEFT JOIN pedido p ON p.estado = e.estado AND p.activo AND {_RANGO}
+                LEFT JOIN pedido p ON p.estado = e.estado AND {_RANGO}
                 GROUP BY e.estado, e.orden
                 ORDER BY e.orden;
                 """,
@@ -122,7 +125,7 @@ class ReporteDAO:
                 JOIN pedido p     ON p.id_pedido = d.id_pedido
                 JOIN producto pr  ON pr.id_producto = d.id_producto
                 JOIN categoria c  ON c.id_categoria = pr.id_categoria
-                WHERE d.activo AND {_VENTA} AND {_RANGO}
+                WHERE {_VENTA} AND {_RANGO}
                 GROUP BY pr.id_producto, c.nombre
                 ORDER BY unidades DESC, ingresos DESC, pr.id_producto
                 LIMIT %(limite)s;
@@ -144,7 +147,7 @@ class ReporteDAO:
                 JOIN pedido p     ON p.id_pedido = d.id_pedido
                 JOIN producto pr  ON pr.id_producto = d.id_producto
                 JOIN categoria c  ON c.id_categoria = pr.id_categoria
-                WHERE d.activo AND {_VENTA} AND {_RANGO}
+                WHERE {_VENTA} AND {_RANGO}
                 GROUP BY c.id_categoria
                 ORDER BY ingresos DESC, c.nombre;
                 """,

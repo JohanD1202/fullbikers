@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { SearchX, ServerCrash } from "lucide-react";
 
 import { catalogoApi } from "../api/endpoints";
+import { CATALOGO_FRESCO } from "../api/refresco";
 import { usePrincipal } from "../features/catalogo/usePrincipal";
 import Buscador from "../features/catalogo/Buscador";
 import PildorasCategoria from "../features/catalogo/PildorasCategoria";
@@ -58,7 +59,7 @@ export default function CatalogoPage() {
     queryKey: ["productos", { categoria, busqueda: busqueda.trim(), pagina }],
     queryFn: ({ signal }) => catalogoApi.productos({ categoria, busqueda: busqueda.trim(), pagina, por_pagina: POR_PAGINA }, signal),
     placeholderData: keepPreviousData,
-    staleTime: 30_000,
+    ...CATALOGO_FRESCO,
   });
   const { data, isPending, isError, error, refetch, isPlaceholderData, isFetching } = consulta;
 
@@ -94,7 +95,7 @@ export default function CatalogoPage() {
 
       <div className={s.barraCarga} data-activa={isFetching && !isPending ? "si" : "no"} aria-hidden />
 
-      {isError ? (
+      {isError && !data ? (
         error.codigo === "parametro_invalido" ? (
           <EstadoVacio icono={SearchX} titulo="Esa búsqueda no es válida" accion={<Boton onClick={() => setParams({})}>Ver todo el catálogo</Boton>}>
             {error.message}

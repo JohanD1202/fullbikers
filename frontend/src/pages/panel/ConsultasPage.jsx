@@ -69,7 +69,7 @@ export const CONSULTAS = [
   {
     n: 11,
     titulo: "Kárdex por variante, tipo, pedido y fechas",
-    endpoint: "GET /api/inventario/movimientos?id_variante=&tipo=&id_pedido=&desde=&hasta=",
+    endpoint: "GET /api/inventario/movimientos?busqueda=&id_variante=&tipo=&id_pedido=&desde=&hasta=",
     pantalla: "Panel › Movimientos",
     enlace: "/panel/movimientos?tipo=salida",
     textoEnlace: "Salidas de inventario",

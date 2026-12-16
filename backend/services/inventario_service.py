@@ -6,23 +6,24 @@ Reglas (database/README.md §8):
   * entrada y salida: cantidad entera positiva. ajuste: diferencia con signo
     distinta de cero (+3 suma, -2 resta). Nunca stock negativo.
   * motivo obligatorio; el responsable es el usuario autenticado.
-  * Permisos: empleado registra entradas y salidas; los ajustes (correcciones
-    de conteo) quedan reservados al administrador.
+  * Permisos: empleado y administrador registran entradas, salidas y ajustes
+    (HU-18, HU-19, RF-29 y RF-30). El cliente no accede al módulo.
   * La bitácora es inmutable: los errores se corrigen con un nuevo ajuste.
+    Archivar un movimiento (activo = false, solo administrador) es una marca
+    administrativa: no cambia el stock ni lo saca del kárdex.
 """
 import logging
 
 from config import database
 from dao.inventario_dao import TIPOS_MOVIMIENTO, InventarioDAO
-from exceptions import AccesoDenegadoError, ConflictoError, RecursoNoEncontradoError
-from models.usuario import ADMINISTRADOR
+from exceptions import ConflictoError, RecursoNoEncontradoError
 from services import paginacion, validacion
 
 logger = logging.getLogger(__name__)
 
 CAMPOS_MOVIMIENTO = frozenset({"id_variante", "tipo", "cantidad", "motivo"})
+CAMPOS_ACTIVO = frozenset({"activo"})
 CANTIDAD_MAXIMA = 1_000_000
-TIPOS_SOLO_ADMINISTRADOR = ("ajuste",)
 
 
 def _validar_movimiento(datos):
@@ -48,8 +49,6 @@ def _validar_movimiento(datos):
 def registrar_movimiento(usuario, datos):
     """RF-29/RF-30/RF-31: aplica el movimiento y devuelve el movimiento y la existencia resultante."""
     id_variante, tipo, cantidad, motivo = _validar_movimiento(datos)
-    if tipo in TIPOS_SOLO_ADMINISTRADOR and usuario.rol != ADMINISTRADOR:
-        raise AccesoDenegadoError("Solo el administrador puede registrar ajustes de inventario.")
 
     with database.transaccion() as conn:
         # Bloquea la variante: el stock leído aquí ya no puede cambiar hasta el COMMIT.
@@ -89,14 +88,42 @@ def obtener_existencia(id_variante):
     return existencia
 
 
-def listar_movimientos(id_variante, tipo, desde, hasta, id_pedido, pagina, por_pagina):
-    """Kárdex filtrable por variante, tipo, pedido y rango de fechas."""
+def obtener_movimiento(id_movimiento):
     with database.obtener_conexion() as conn:
-        total = InventarioDAO.contar_movimientos(conn, id_variante, tipo, desde, hasta, id_pedido)
+        movimiento = InventarioDAO.obtener_movimiento(conn, id_movimiento)
+    if movimiento is None:
+        raise _movimiento_no_encontrado()
+    return movimiento
+
+
+def _movimiento_no_encontrado():
+    return RecursoNoEncontradoError("El movimiento solicitado no existe.", codigo="movimiento_no_encontrado")
+
+
+def cambiar_activo_movimiento(id_movimiento, datos, id_responsable):
+    """Borrado lógico de un movimiento (solo administrador): nunca toca el stock."""
+    validacion.exigir_objeto(datos)
+    validacion.rechazar_campos_no_permitidos(datos, CAMPOS_ACTIVO)
+    errores = {}
+    activo = validacion.booleano(datos, "activo", "El campo activo", errores)
+    validacion.lanzar_si_hay_errores(errores)
+    with database.transaccion() as conn:
+        if not InventarioDAO.cambiar_activo_movimiento(conn, id_movimiento, activo):
+            raise _movimiento_no_encontrado()
+        movimiento = InventarioDAO.obtener_movimiento(conn, id_movimiento)
+    logger.info("Movimiento de inventario %s %s (id_usuario=%s).", id_movimiento,
+                "restaurado" if activo else "archivado", id_responsable)
+    return movimiento
+
+
+def listar_movimientos(id_variante, tipo, desde, hasta, id_pedido, pagina, por_pagina, busqueda=None):
+    """Kárdex filtrable por variante (id o texto: producto, referencia o SKU), tipo, pedido y fechas."""
+    with database.obtener_conexion() as conn:
+        total = InventarioDAO.contar_movimientos(conn, id_variante, tipo, desde, hasta, id_pedido, busqueda)
         movimientos = []
         if total > paginacion.desplazamiento(pagina, por_pagina):
             movimientos = InventarioDAO.listar_movimientos(
                 conn, id_variante, tipo, desde, hasta, id_pedido, por_pagina,
-                paginacion.desplazamiento(pagina, por_pagina))
+                paginacion.desplazamiento(pagina, por_pagina), busqueda=busqueda)
     return {"movimientos": movimientos, "total_resultados": total,
             **paginacion.metadatos(total, pagina, por_pagina)}

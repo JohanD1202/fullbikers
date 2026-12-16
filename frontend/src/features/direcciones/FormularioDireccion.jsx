@@ -11,19 +11,24 @@ import s from "./Direcciones.module.css";
 
 const CAMPOS = ["departamento", "municipio", "direccion", "complemento", "codigo_postal"];
 
-/** Alta o edición de una dirección en ventana modal. */
-export default function FormularioDireccion({ abierto, alCerrar, direccion = null, alGuardar }) {
+/**
+ * Alta o edición de una dirección en ventana modal. Por defecto trabaja sobre
+ * las direcciones propias; el administrador pasa sus `operaciones`
+ * ({crear, actualizar}: mutaciones con la misma firma).
+ */
+export default function FormularioDireccion({ abierto, alCerrar, direccion = null, alGuardar, operaciones }) {
   return (
     <Modal abierto={abierto} alCerrar={alCerrar} titulo={direccion ? "Editar dirección" : "Nueva dirección"} ancho="600px">
-      {abierto && <Contenido direccion={direccion} alCerrar={alCerrar} alGuardar={alGuardar} />}
+      {abierto && <Contenido direccion={direccion} alCerrar={alCerrar} alGuardar={alGuardar} operaciones={operaciones} />}
     </Modal>
   );
 }
 
-function Contenido({ direccion, alCerrar, alGuardar }) {
+function Contenido({ direccion, alCerrar, alGuardar, operaciones }) {
   const { avisar } = useAvisos();
-  const crear = useCrearDireccion();
-  const actualizar = useActualizarDireccion();
+  const crearPropia = useCrearDireccion();
+  const actualizarPropia = useActualizarDireccion();
+  const { crear, actualizar } = operaciones ?? { crear: crearPropia, actualizar: actualizarPropia };
   const inicial = Object.fromEntries(CAMPOS.map((c) => [c, direccion?.[c] ?? ""]));
   const form = useFormulario({ ...inicial, principal: direccion?.principal ?? false }, validarDireccion);
   const guardando = crear.isPending || actualizar.isPending;

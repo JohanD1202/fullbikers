@@ -87,7 +87,7 @@ export default function InicioPage() {
           </Boton>
         </div>
 
-        {isError ? (
+        {isError && !data ? (
           <EstadoVacio icono={ServerCrash} tono="error" titulo="No pudimos cargar el catálogo" accion={<Boton onClick={() => refetch()}>Reintentar</Boton>}>
             {error.message}
           </EstadoVacio>

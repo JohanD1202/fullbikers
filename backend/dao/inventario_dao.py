@@ -29,7 +29,7 @@ _SELECT_EXISTENCIAS = """
 
 _SELECT_MOVIMIENTOS = """
     SELECT m.id_movimiento, m.id_variante, m.id_usuario, m.id_pedido, m.tipo, m.cantidad,
-           m.stock_anterior, m.stock_nuevo, m.fecha, m.motivo,
+           m.stock_anterior, m.stock_nuevo, m.fecha, m.motivo, m.activo,
            v.sku, v.talla, v.color, v.compatibilidad, p.id_producto, p.nombre AS producto, p.referencia,
            u.nombre || ' ' || u.apellido AS usuario, u.rol AS rol_usuario
     FROM movimiento_inventario m
@@ -58,7 +58,7 @@ def _filtros_existencias(busqueda, id_categoria, solo_bajo_stock, incluir_inacti
     return " AND ".join(condiciones), params
 
 
-def _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido):
+def _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido, busqueda=None):
     condiciones = ["TRUE"]
     params = []
     if id_variante is not None:
@@ -74,6 +74,11 @@ def _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido):
         condiciones.append("m.fecha >= (%s::date)::timestamp AT TIME ZONE 'America/Bogota' "
                            "AND m.fecha < ((%s::date) + 1)::timestamp AT TIME ZONE 'America/Bogota'")
         params.extend([desde, hasta])
+    if busqueda:
+        termino = f"%{escapar_patron_like(busqueda)}%"
+        condiciones.append("(p.nombre ILIKE %s ESCAPE '\\' OR p.referencia ILIKE %s ESCAPE '\\' "
+                           "OR v.sku ILIKE %s ESCAPE '\\')")
+        params.extend([termino, termino, termino])
     return " AND ".join(condiciones), params
 
 
@@ -108,6 +113,7 @@ def _movimiento(fila):
         "stock_anterior": fila["stock_anterior"],
         "stock_nuevo": fila["stock_nuevo"],
         "motivo": fila["motivo"],
+        "activo": fila["activo"],
         "id_pedido": fila["id_pedido"],
         "id_variante": fila["id_variante"],
         "sku": fila["sku"],
@@ -245,6 +251,15 @@ class InventarioDAO:
         return _movimiento(fila) if fila else None
 
     @staticmethod
+    def cambiar_activo_movimiento(conn, id_movimiento, activo):
+        """Marca administrativa (borrado lógico). No modifica el stock ni ningún
+        otro dato: el rol de la API solo puede actualizar la columna activo."""
+        with conn.cursor() as cur:
+            cur.execute("UPDATE movimiento_inventario SET activo = %s WHERE id_movimiento = %s RETURNING id_movimiento;",
+                        (activo, id_movimiento))
+            return cur.fetchone() is not None
+
+    @staticmethod
     def obtener_existencia(conn, id_variante, bloquear=False):
         """Variante con producto y categoría (activos o no), o None si no existe."""
         sql = _SELECT_EXISTENCIAS + " WHERE v.id_variante = %s"
@@ -288,17 +303,20 @@ class InventarioDAO:
             return [_existencia(f) for f in cur.fetchall()]
 
     @staticmethod
-    def contar_movimientos(conn, id_variante=None, tipo=None, desde=None, hasta=None, id_pedido=None):
-        condiciones, params = _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido)
+    def contar_movimientos(conn, id_variante=None, tipo=None, desde=None, hasta=None, id_pedido=None,
+                           busqueda=None):
+        condiciones, params = _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido, busqueda)
         with conn.cursor() as cur:
-            cur.execute(f"SELECT count(*) AS total FROM movimiento_inventario m WHERE {condiciones};", params)
+            cur.execute("SELECT count(*) AS total FROM movimiento_inventario m "
+                        "JOIN variante_producto v ON v.id_variante = m.id_variante "
+                        f"JOIN producto p ON p.id_producto = v.id_producto WHERE {condiciones};", params)
             return cur.fetchone()["total"]
 
     @staticmethod
     def listar_movimientos(conn, id_variante=None, tipo=None, desde=None, hasta=None, id_pedido=None,
-                           limite=50, desplazamiento=0):
+                           limite=50, desplazamiento=0, busqueda=None):
         """Kárdex: todos los movimientos (activos o no, database/README.md §9), recientes primero."""
-        condiciones, params = _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido)
+        condiciones, params = _filtros_movimientos(id_variante, tipo, desde, hasta, id_pedido, busqueda)
         with conn.cursor() as cur:
             cur.execute(_SELECT_MOVIMIENTOS + f" WHERE {condiciones} "
                         "ORDER BY m.fecha DESC, m.id_movimiento DESC LIMIT %s OFFSET %s;",

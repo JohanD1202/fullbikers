@@ -37,7 +37,7 @@ def _iso(fecha):
 class DetallePedido:
     def __init__(self, id_detalle, id_producto, id_variante, cantidad, precio_unitario, subtotal,
                  nombre=None, referencia=None, imagen=None, sku=None, talla=None, color=None,
-                 compatibilidad=None):
+                 compatibilidad=None, activo=True):
         self.id_detalle = id_detalle
         self.id_producto = id_producto
         self.id_variante = id_variante
@@ -51,6 +51,7 @@ class DetallePedido:
         self.talla = talla
         self.color = color
         self.compatibilidad = compatibilidad
+        self.activo = activo
 
     @classmethod
     def desde_fila(cls, fila):
@@ -71,6 +72,7 @@ class DetallePedido:
             "cantidad": self.cantidad,
             "precio_unitario": serializar_dinero(self.precio_unitario),
             "subtotal": serializar_dinero(self.subtotal),
+            "activo": self.activo,
         }
 
 
@@ -79,7 +81,7 @@ class Pedido:
                  departamento_entrega, municipio_entrega, direccion_entrega,
                  complemento_entrega=None, codigo_postal_entrega=None, observaciones=None,
                  fecha_actualizacion=None, detalles=None, cliente=None, id_usuario_actualizacion=None,
-                 **_otros):
+                 activo=True, **_otros):
         self.id_pedido = id_pedido
         self.id_usuario = id_usuario
         self.id_direccion = id_direccion
@@ -97,6 +99,8 @@ class Pedido:
         self.detalles = detalles or []
         self.cliente = cliente  # solo en la vista de gestión (RF-32)
         self.id_usuario_actualizacion = id_usuario_actualizacion
+        self.activo = activo
+        self.actualizado_por = None  # {id_usuario, nombre, rol}: solo en la vista de gestión
 
     @classmethod
     def desde_fila(cls, fila, detalles=None, cliente=None):
@@ -115,7 +119,9 @@ class Pedido:
         datos = self.to_dict()
         datos["cliente"] = self.cliente
         datos["id_usuario_actualizacion"] = self.id_usuario_actualizacion
-        datos["transiciones_permitidas"] = self.transiciones_permitidas
+        datos["actualizado_por"] = self.actualizado_por
+        datos["transiciones_permitidas"] = self.transiciones_permitidas if self.activo else []
+        datos["activo"] = self.activo
         if stock_actual is not None:
             for detalle in datos["detalles"]:
                 stock, activa = stock_actual.get(detalle["id_variante"], (0, False))

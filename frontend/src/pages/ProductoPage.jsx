@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Check, PackageX, ServerCrash, ShoppingBag, Truck } from "lucide-react";
 
 import { catalogoApi } from "../api/endpoints";
+import { CATALOGO_FRESCO } from "../api/refresco";
 import { useAuth } from "../auth/AuthContext";
 import { puedeComprar } from "../utils/roles";
 import { describirVariante, formatoCOP } from "../utils/format";
@@ -27,6 +28,7 @@ export default function ProductoPage() {
     queryFn: () => catalogoApi.producto(id),
     enabled: idValido,
     retry: (n, e) => e?.status !== 404 && n < 2,
+    ...CATALOGO_FRESCO,
   });
 
   if (!idValido || error?.status === 404) {
@@ -38,7 +40,7 @@ export default function ProductoPage() {
       </div>
     );
   }
-  if (isError) {
+  if (isError && !producto) {
     return (
       <div className="contenedor">
         <EstadoVacio icono={ServerCrash} tono="error" titulo="No pudimos cargar el producto" accion={<Boton onClick={() => refetch()}>Reintentar</Boton>}>
@@ -66,7 +68,11 @@ function DetalleProducto({ producto }) {
   const [agregado, setAgregado] = useState(false);
   const [errorStock, setErrorStock] = useState(null);
 
-  const variante = variantes.find((v) => v.id_variante === idVariante) ?? null;
+  // Los datos se refrescan solos: una opción que se agota deja de poder comprarse.
+  const variante = variantes.find((v) => v.id_variante === idVariante && v.disponible) ?? null;
+  const tope = variante?.stock ?? 1;
+
+  useEffect(() => setCantidad((c) => Math.min(c, tope)), [tope]);
 
   useEffect(() => {
     setCantidad(1);
@@ -131,6 +137,7 @@ function DetalleProducto({ producto }) {
             {producto.marca && <span>{producto.marca}</span>}
           </p>
           <h1 className={s.nombre}>{producto.nombre}</h1>
+          <p className={s.referencia}>Referencia: {producto.referencia}</p>
           <p className={`${s.precio} numero`}>{formatoCOP(producto.precio)}</p>
           {producto.descripcion && <p className={s.descripcion}>{producto.descripcion}</p>}
 
@@ -182,7 +189,7 @@ function DetalleProducto({ producto }) {
 
           {comprador ? (
             <div className={s.compra}>
-              <SelectorCantidad valor={cantidad} alCambiar={setCantidad} max={variante?.stock ?? 1} deshabilitado={!variante || agregar.isPending} />
+              <SelectorCantidad valor={cantidad} alCambiar={setCantidad} max={tope} deshabilitado={!variante || agregar.isPending} />
               <Boton tamano="lg" variante="acento" className={s.agregar} onClick={enviar} disabled={!variante} cargando={agregar.isPending} icono={agregado ? Check : ShoppingBag}>
                 {agregado ? "Agregado" : "Agregar al carrito"}
               </Boton>

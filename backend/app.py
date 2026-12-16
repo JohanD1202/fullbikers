@@ -12,16 +12,18 @@ from flask import Flask
 from flask_cors import CORS
 
 import comandos
-from config import database, diagnostico_db
+from config import database
 from config.logs import configurar_logging
 from config.settings import obtener_configuracion
 from controllers.admin_catalogo_controller import admin_catalogo_bp
+from controllers.admin_carrito_controller import admin_carrito_bp, detalles_carrito_bp
+from controllers.admin_direccion_controller import admin_direccion_bp
 from controllers.admin_usuario_controller import admin_usuario_bp
 from controllers.auth_controller import auth_bp
 from controllers.carrito_controller import carrito_bp
 from controllers.catalogo_controller import catalogo_bp
 from controllers.direccion_controller import direccion_bp
-from controllers.gestion_pedidos_controller import gestion_pedidos_bp
+from controllers.gestion_pedidos_controller import detalles_pedido_bp, gestion_pedidos_bp
 from controllers.health_controller import health_bp
 from controllers.inventario_controller import inventario_bp
 from controllers.pedido_controller import pedido_bp
@@ -66,8 +68,6 @@ def create_app(nombre_entorno=None):
     auth.init_app(app)
     auth_service.init_app(app)
     database.init_app(app)
-    # Temporal y desactivado por defecto (DB_DIAGNOSTICS_ENABLED): ver config/diagnostico_db.py.
-    diagnostico_db.init_app(app)
 
     # Públicos: diagnóstico, registro e inicio de sesión. El resto de rutas
     # se protege con los decoradores de middleware/auth.py.
@@ -79,9 +79,13 @@ def create_app(nombre_entorno=None):
     app.register_blueprint(carrito_bp)
     app.register_blueprint(pedido_bp)
     app.register_blueprint(gestion_pedidos_bp)
+    app.register_blueprint(detalles_pedido_bp)
     app.register_blueprint(inventario_bp)
     app.register_blueprint(admin_catalogo_bp)
     app.register_blueprint(admin_usuario_bp)
+    app.register_blueprint(admin_direccion_bp)
+    app.register_blueprint(admin_carrito_bp)
+    app.register_blueprint(detalles_carrito_bp)
     app.register_blueprint(reporte_bp)
     comandos.registrar_comandos(app)
 

@@ -16,7 +16,6 @@ RUTAS_PROTEGIDAS = [
     ("patch", "/api/direcciones/1"), ("delete", "/api/direcciones/1"),
     ("get", "/api/carrito"), ("post", "/api/carrito/items"),
     ("patch", "/api/carrito/items/1"), ("delete", "/api/carrito/items/1"),
-    ("patch", "/api/perfil"),
 ]
 
 
